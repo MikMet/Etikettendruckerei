@@ -1,0 +1,516 @@
+import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement } from './label.js';
+import { renderLabel, labelToRaster } from './render.js';
+import { BleTransport, buildM200Job, sendJob, M200 } from './printer.js';
+import * as storage from './storage.js';
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+	label: storage.loadCurrent() ?? createLabel(),
+	selectedId: null,
+	settings: storage.loadSettings(),
+	transport: new BleTransport(),
+	scale: 4,
+	printing: false,
+	pendingImageTarget: null,
+};
+
+function setLog(message, isError = false) {
+	const log = $('log');
+	log.textContent = message;
+	log.classList.toggle('error', isError);
+}
+
+function selectedElement() {
+	return state.label.elements.find((el) => el.id === state.selectedId) ?? null;
+}
+
+function touch() {
+	for (const el of state.label.elements) clampElement(el, state.label);
+	storage.saveCurrent(state.label);
+	refreshPreview();
+	refreshLabelInfo();
+}
+
+function refreshLabelInfo() {
+	const { widthMm, heightMm, elements } = state.label;
+	$('labelInfo').textContent = `${widthMm} × ${heightMm} mm · ${elements.length} Element(e) · Druckkopf max. 75 mm breit`;
+}
+
+async function refreshPreview() {
+	const areaWidth = document.querySelector('.canvas-area').clientWidth || 600;
+	state.scale = Math.max(2, Math.min(8, (areaWidth - 32) / state.label.widthMm));
+	await renderLabel($('preview'), state.label, state.scale);
+	const el = selectedElement();
+	if (el) {
+		const ctx = $('preview').getContext('2d');
+		ctx.strokeStyle = '#e02020';
+		ctx.setLineDash([5, 3]);
+		ctx.lineWidth = 1;
+		ctx.strokeRect(el.x * state.scale - 1, el.y * state.scale - 1, el.w * state.scale + 2, el.h * state.scale + 2);
+		ctx.setLineDash([]);
+	}
+}
+
+// ---------- Elementen-Inspektor ----------
+
+function numberField(labelText, value, onChange, { min = 0, max = 1000, step = 0.5 } = {}) {
+	const wrapper = document.createElement('label');
+	wrapper.textContent = labelText;
+	const input = document.createElement('input');
+	input.type = 'number';
+	input.min = min;
+	input.max = max;
+	input.step = step;
+	input.value = value;
+	input.addEventListener('change', () => onChange(Number(input.value)));
+	wrapper.appendChild(input);
+	return wrapper;
+}
+
+function textField(labelText, value, onChange, { textarea = false } = {}) {
+	const wrapper = document.createElement('label');
+	wrapper.textContent = labelText;
+	const input = document.createElement(textarea ? 'textarea' : 'input');
+	if (!textarea) input.type = 'text';
+	input.value = value;
+	input.addEventListener('change', () => onChange(input.value));
+	wrapper.appendChild(input);
+	return wrapper;
+}
+
+function checkboxField(labelText, checked, onChange) {
+	const wrapper = document.createElement('label');
+	wrapper.className = 'checkbox';
+	const input = document.createElement('input');
+	input.type = 'checkbox';
+	input.checked = checked;
+	input.addEventListener('change', () => onChange(input.checked));
+	wrapper.appendChild(input);
+	wrapper.appendChild(document.createTextNode(labelText));
+	return wrapper;
+}
+
+function selectField(labelText, value, options, onChange) {
+	const wrapper = document.createElement('label');
+	wrapper.textContent = labelText;
+	const select = document.createElement('select');
+	for (const option of options) {
+		const el = document.createElement('option');
+		el.value = option.id;
+		el.textContent = option.name;
+		el.selected = option.id === value;
+		select.appendChild(el);
+	}
+	select.addEventListener('change', () => onChange(select.value));
+	wrapper.appendChild(select);
+	return wrapper;
+}
+
+function refreshElementProps() {
+	const container = $('elementProps');
+	container.replaceChildren();
+	const el = selectedElement();
+	if (!el) {
+		container.innerHTML = '<p class="hint">Kein Element ausgewählt.</p>';
+		return;
+	}
+	const update = (fn) => (value) => {
+		fn(value);
+		touch();
+		refreshElementProps();
+	};
+
+	const typeNames = { text: 'Text', qr: 'QR-Code', barcode: 'Barcode', image: 'Bild' };
+	const heading = document.createElement('p');
+	heading.innerHTML = `<strong>${typeNames[el.type] ?? el.type}</strong>`;
+	container.appendChild(heading);
+
+	const geometry = document.createElement('fieldset');
+	geometry.appendChild(numberField('X (mm)', el.x, update((v) => (el.x = v)), { max: state.label.widthMm }));
+	geometry.appendChild(numberField('Y (mm)', el.y, update((v) => (el.y = v)), { max: state.label.heightMm }));
+	geometry.appendChild(numberField('Breite (mm)', el.w, update((v) => (el.w = v)), { min: 1, max: state.label.widthMm }));
+	geometry.appendChild(numberField('Höhe (mm)', el.h, update((v) => (el.h = v)), { min: 1, max: state.label.heightMm }));
+	container.appendChild(geometry);
+
+	const specific = document.createElement('fieldset');
+	if (el.type === 'text') {
+		specific.appendChild(textField('Inhalt', el.text, update((v) => (el.text = v)), { textarea: true }));
+		specific.appendChild(numberField('Schriftgröße (mm)', el.fontSizeMm, update((v) => (el.fontSizeMm = v)), { min: 1, max: 20, step: 0.5 }));
+		specific.appendChild(checkboxField('Fett', el.bold, update((v) => (el.bold = v))));
+		specific.appendChild(
+			selectField('Ausrichtung', el.align, [
+				{ id: 'left', name: 'Links' },
+				{ id: 'center', name: 'Zentriert' },
+				{ id: 'right', name: 'Rechts' },
+			], update((v) => (el.align = v))),
+		);
+	} else if (el.type === 'qr') {
+		specific.appendChild(textField('Inhalt', el.content, update((v) => (el.content = v)), { textarea: true }));
+		specific.appendChild(
+			selectField('Fehlerkorrektur', el.ecLevel, [
+				{ id: 'L', name: 'L (7 %)' },
+				{ id: 'M', name: 'M (15 %)' },
+				{ id: 'Q', name: 'Q (25 %)' },
+				{ id: 'H', name: 'H (30 %)' },
+			], update((v) => (el.ecLevel = v))),
+		);
+	} else if (el.type === 'barcode') {
+		specific.appendChild(textField('Inhalt', el.content, update((v) => (el.content = v))));
+		specific.appendChild(selectField('Format', el.format, BARCODE_FORMATS, update((v) => (el.format = v))));
+		specific.appendChild(checkboxField('Text anzeigen', el.showText, update((v) => (el.showText = v))));
+	} else if (el.type === 'image') {
+		const name = document.createElement('p');
+		name.className = 'hint';
+		name.textContent = el.name || 'Bild';
+		specific.appendChild(name);
+		specific.appendChild(checkboxField('Beim Druck rastern (empfohlen)', el.dither !== false, update((v) => (el.dither = v))));
+		const replace = document.createElement('button');
+		replace.type = 'button';
+		replace.textContent = 'Bild ersetzen';
+		replace.addEventListener('click', () => {
+			state.pendingImageTarget = el.id;
+			$('imageInput').click();
+		});
+		specific.appendChild(replace);
+	}
+	container.appendChild(specific);
+
+	const remove = document.createElement('button');
+	remove.type = 'button';
+	remove.textContent = 'Element löschen';
+	remove.addEventListener('click', () => {
+		state.label.elements = state.label.elements.filter((e) => e.id !== el.id);
+		state.selectedId = null;
+		touch();
+		refreshElementProps();
+	});
+	container.appendChild(remove);
+}
+
+// ---------- Vorschau: Auswahl und Verschieben ----------
+
+function eventToMm(event) {
+	const canvas = $('preview');
+	const rect = canvas.getBoundingClientRect();
+	const pxX = ((event.clientX - rect.left) * canvas.width) / rect.width;
+	const pxY = ((event.clientY - rect.top) * canvas.height) / rect.height;
+	return { x: pxX / state.scale, y: pxY / state.scale };
+}
+
+function hitTest(point) {
+	const elements = state.label.elements;
+	for (let i = elements.length - 1; i >= 0; i--) {
+		const el = elements[i];
+		if (point.x >= el.x && point.x <= el.x + el.w && point.y >= el.y && point.y <= el.y + el.h) return el;
+	}
+	return null;
+}
+
+let drag = null;
+
+function initPointerEvents() {
+	const canvas = $('preview');
+	canvas.addEventListener('pointerdown', (event) => {
+		const point = eventToMm(event);
+		const el = hitTest(point);
+		state.selectedId = el?.id ?? null;
+		if (el) {
+			drag = { id: el.id, startX: point.x, startY: point.y, origX: el.x, origY: el.y };
+			canvas.setPointerCapture(event.pointerId);
+		}
+		refreshPreview();
+		refreshElementProps();
+	});
+	canvas.addEventListener('pointermove', (event) => {
+		if (!drag) return;
+		const el = state.label.elements.find((e) => e.id === drag.id);
+		if (!el) return;
+		const point = eventToMm(event);
+		el.x = drag.origX + (point.x - drag.startX);
+		el.y = drag.origY + (point.y - drag.startY);
+		clampElement(el, state.label);
+		refreshPreview();
+	});
+	canvas.addEventListener('pointerup', () => {
+		if (drag) {
+			drag = null;
+			touch();
+			refreshElementProps();
+		}
+	});
+}
+
+// ---------- Drucker ----------
+
+function refreshPrinterStatus() {
+	const connected = state.transport.isConnected();
+	const status = $('printerStatus');
+	status.textContent = connected ? `Verbunden: ${state.transport.getDeviceName()}` : 'Drucker nicht verbunden';
+	status.classList.toggle('connected', connected);
+	$('printBtn').disabled = !connected || state.printing;
+	$('connectBtn').textContent = connected ? 'Trennen' : 'Drucker verbinden';
+}
+
+async function onConnectClick() {
+	if (state.transport.isConnected()) {
+		state.transport.disconnect();
+		refreshPrinterStatus();
+		return;
+	}
+	try {
+		setLog('Suche Drucker …');
+		await state.transport.connect({ showAllDevices: state.settings.showAllDevices });
+		setLog(`Verbunden mit ${state.transport.getDeviceName()}.`);
+	} catch (error) {
+		setLog(`Verbindung fehlgeschlagen: ${error.message}`, true);
+	}
+	refreshPrinterStatus();
+}
+
+async function onPrintClick() {
+	if (state.printing || !state.transport.isConnected()) return;
+	state.printing = true;
+	refreshPrinterStatus();
+	try {
+		const copies = Math.max(1, Math.min(20, state.settings.copies));
+		const feedDots = state.settings.feedEnabled ? state.settings.feedMm * M200.dotsPerMm : 0;
+		setLog('Erzeuge Druckdaten …');
+		const raster = await labelToRaster(state.label);
+		const job = buildM200Job(raster, { density: state.settings.density, feedDots });
+		for (let copy = 1; copy <= copies; copy++) {
+			await sendJob(state.transport, job, (percent) => {
+				setLog(`Drucke Exemplar ${copy}/${copies} … ${percent} %`);
+			});
+			if (copy < copies) await new Promise((resolve) => setTimeout(resolve, 600));
+		}
+		setLog('Druckauftrag fertig gesendet.');
+	} catch (error) {
+		setLog(`Druck fehlgeschlagen: ${error.message}`, true);
+	} finally {
+		state.printing = false;
+		refreshPrinterStatus();
+	}
+}
+
+// ---------- Vorlagen & Import/Export ----------
+
+function refreshTemplateList() {
+	const list = $('templateList');
+	list.replaceChildren();
+	for (const template of storage.loadTemplates()) {
+		const item = document.createElement('li');
+		const name = document.createElement('span');
+		name.textContent = `${template.name} (${template.label.widthMm}×${template.label.heightMm} mm)`;
+		const load = document.createElement('button');
+		load.type = 'button';
+		load.textContent = 'Laden';
+		load.addEventListener('click', () => {
+			state.label = JSON.parse(JSON.stringify(template.label));
+			state.selectedId = null;
+			syncLabelFields();
+			touch();
+			refreshElementProps();
+			setLog(`Vorlage „${template.name}“ geladen.`);
+		});
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.textContent = 'Löschen';
+		remove.addEventListener('click', () => {
+			storage.deleteTemplate(template.name);
+			refreshTemplateList();
+		});
+		item.append(name, load, remove);
+		list.appendChild(item);
+	}
+}
+
+function exportLabel() {
+	const blob = new Blob([JSON.stringify(state.label, null, 2)], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = `${state.label.name || 'etikett'}.etikett.json`;
+	link.click();
+	URL.revokeObjectURL(url);
+}
+
+async function importLabel(file) {
+	try {
+		const parsed = JSON.parse(await file.text());
+		if (!parsed || !Array.isArray(parsed.elements) || typeof parsed.widthMm !== 'number') {
+			throw new Error('Ungültiges Dateiformat');
+		}
+		state.label = parsed;
+		state.selectedId = null;
+		syncLabelFields();
+		touch();
+		refreshElementProps();
+		setLog('Etikett importiert.');
+	} catch (error) {
+		setLog(`Import fehlgeschlagen: ${error.message}`, true);
+	}
+}
+
+// ---------- Etiketten-Felder & Einstellungen ----------
+
+function syncLabelFields() {
+	$('labelName').value = state.label.name;
+	$('labelWidth').value = state.label.widthMm;
+	$('labelHeight').value = state.label.heightMm;
+	const preset = LABEL_PRESETS.find((p) => p.widthMm === state.label.widthMm && p.heightMm === state.label.heightMm);
+	$('presetSelect').value = preset?.id ?? 'custom';
+}
+
+function syncSettingsFields() {
+	$('density').value = state.settings.density;
+	$('densityValue').textContent = state.settings.density;
+	$('feedEnabled').checked = state.settings.feedEnabled;
+	$('feedMm').value = state.settings.feedMm;
+	$('copies').value = state.settings.copies;
+	$('showAllDevices').checked = state.settings.showAllDevices;
+}
+
+function initFields() {
+	for (const preset of LABEL_PRESETS) {
+		const option = document.createElement('option');
+		option.value = preset.id;
+		option.textContent = preset.name;
+		$('presetSelect').appendChild(option);
+	}
+	$('presetSelect').addEventListener('change', () => {
+		const preset = LABEL_PRESETS.find((p) => p.id === $('presetSelect').value);
+		if (preset && preset.widthMm) {
+			state.label.widthMm = Math.min(preset.widthMm, 75);
+			state.label.heightMm = preset.heightMm;
+			syncLabelFields();
+			touch();
+		}
+	});
+	$('labelName').addEventListener('change', () => {
+		state.label.name = $('labelName').value;
+		storage.saveCurrent(state.label);
+	});
+	$('labelWidth').addEventListener('change', () => {
+		state.label.widthMm = Math.max(10, Math.min(75, Number($('labelWidth').value) || 50));
+		syncLabelFields();
+		touch();
+	});
+	$('labelHeight').addEventListener('change', () => {
+		state.label.heightMm = Math.max(5, Math.min(1000, Number($('labelHeight').value) || 30));
+		syncLabelFields();
+		touch();
+	});
+
+	$('density').addEventListener('input', () => {
+		state.settings.density = Number($('density').value);
+		$('densityValue').textContent = state.settings.density;
+		storage.saveSettings(state.settings);
+	});
+	for (const [id, key, transform] of [
+		['feedEnabled', 'feedEnabled', (v) => v],
+		['feedMm', 'feedMm', Number],
+		['copies', 'copies', Number],
+		['showAllDevices', 'showAllDevices', (v) => v],
+	]) {
+		$(id).addEventListener('change', (event) => {
+			state.settings[key] = transform(event.target.type === 'checkbox' ? event.target.checked : event.target.value);
+			storage.saveSettings(state.settings);
+		});
+	}
+}
+
+function initElementButtons() {
+	for (const [id, type] of [
+		['addText', 'text'],
+		['addQr', 'qr'],
+		['addBarcode', 'barcode'],
+	]) {
+		$(id).addEventListener('click', () => {
+			const el = createElement(type, state.label);
+			state.label.elements.push(el);
+			state.selectedId = el.id;
+			touch();
+			refreshElementProps();
+		});
+	}
+	$('addImage').addEventListener('click', () => {
+		state.pendingImageTarget = null;
+		$('imageInput').click();
+	});
+	$('imageInput').addEventListener('change', () => {
+		const file = $('imageInput').files[0];
+		$('imageInput').value = '';
+		if (!file) return;
+		const reader = new FileReader();
+		reader.onload = () => {
+			if (state.pendingImageTarget) {
+				const el = state.label.elements.find((e) => e.id === state.pendingImageTarget);
+				if (el) {
+					el.dataUrl = reader.result;
+					el.name = file.name;
+				}
+			} else {
+				const el = createElement('image', state.label);
+				el.dataUrl = reader.result;
+				el.name = file.name;
+				state.label.elements.push(el);
+				state.selectedId = el.id;
+			}
+			state.pendingImageTarget = null;
+			touch();
+			refreshElementProps();
+		};
+		reader.readAsDataURL(file);
+	});
+}
+
+function initTemplateButtons() {
+	$('saveTemplate').addEventListener('click', () => {
+		const name = $('templateName').value.trim() || state.label.name;
+		if (!name) {
+			setLog('Bitte einen Namen für die Vorlage angeben.', true);
+			return;
+		}
+		storage.saveTemplate(name, state.label);
+		refreshTemplateList();
+		setLog(`Vorlage „${name}“ gespeichert.`);
+	});
+	$('exportBtn').addEventListener('click', exportLabel);
+	$('importBtn').addEventListener('click', () => $('importInput').click());
+	$('importInput').addEventListener('change', () => {
+		const file = $('importInput').files[0];
+		$('importInput').value = '';
+		if (file) importLabel(file);
+	});
+}
+
+async function main() {
+	initFields();
+	initElementButtons();
+	initTemplateButtons();
+	initPointerEvents();
+	syncLabelFields();
+	syncSettingsFields();
+	refreshTemplateList();
+	refreshElementProps();
+	refreshPrinterStatus();
+	await refreshPreview();
+	refreshLabelInfo();
+
+	$('connectBtn').addEventListener('click', onConnectClick);
+	$('printBtn').addEventListener('click', onPrintClick);
+	state.transport.onDisconnect = refreshPrinterStatus;
+	window.addEventListener('resize', refreshPreview);
+
+	if ('serviceWorker' in navigator) {
+		navigator.serviceWorker.register('sw.js').catch(() => {
+			// Offline-Betrieb ist dann nicht verfügbar, die App funktioniert sonst normal.
+		});
+	}
+	if (!BleTransport.isAvailable()) {
+		setLog('Hinweis: Dieser Browser unterstützt Web Bluetooth nicht. Etiketten lassen sich erstellen, gedruckt werden kann nur mit Chrome oder Edge am PC/Notebook/Android.', true);
+	}
+}
+
+main();

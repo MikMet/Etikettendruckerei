@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Etikettendruckerei</title>
+	<meta name="description" content="Offline-Etiketteneditor mit Direktdruck für Phomemo M200. Keine Telemetrie, keine Online-Funktionen.">
+	<link rel="manifest" href="manifest.webmanifest">
+	<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+	<link rel="apple-touch-icon" href="icons/icon-192.png">
+	<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+	<header>
+		<h1>Etikettendruckerei</h1>
+		<span class="privacy-note">100 % lokal · keine Telemetrie</span>
+		<div class="printer-bar">
+			<span id="printerStatus" class="status">Drucker nicht verbunden</span>
+			<button id="connectBtn" type="button">Drucker verbinden</button>
+			<button id="printBtn" type="button" disabled>Drucken</button>
+		</div>
+	</header>
+
+	<main>
+		<aside class="panel toolbox">
+			<h2>Hinzufügen</h2>
+			<button id="addText" type="button">Text</button>
+			<button id="addQr" type="button">QR-Code</button>
+			<button id="addBarcode" type="button">Barcode</button>
+			<button id="addImage" type="button">Bild</button>
+			<input id="imageInput" type="file" accept="image/*" hidden>
+			<p class="hint">Elemente auf dem Etikett mit der Maus verschieben, zum Bearbeiten anklicken.</p>
+		</aside>
+
+		<section class="canvas-area">
+			<canvas id="preview"></canvas>
+			<p id="labelInfo" class="hint"></p>
+			<div id="log" role="status"></div>
+		</section>
+
+		<aside class="panel inspector">
+			<h2>Etikett</h2>
+			<label>Name <input id="labelName" type="text"></label>
+			<label>Vorlage
+				<select id="presetSelect"></select>
+			</label>
+			<div class="row">
+				<label>Breite (mm) <input id="labelWidth" type="number" min="10" max="75" step="1"></label>
+				<label>Höhe (mm) <input id="labelHeight" type="number" min="5" max="1000" step="1"></label>
+			</div>
+
+			<h2>Element</h2>
+			<div id="elementProps"><p class="hint">Kein Element ausgewählt.</p></div>
+
+			<h2>Druck</h2>
+			<label>Dichte (1–8) <input id="density" type="range" min="1" max="8" step="1"><span id="densityValue"></span></label>
+			<label class="checkbox"><input id="feedEnabled" type="checkbox"> Vorschub nach dem Druck</label>
+			<label>Vorschub (mm) <input id="feedMm" type="number" min="0" max="30" step="1"></label>
+			<label>Exemplare <input id="copies" type="number" min="1" max="20" step="1"></label>
+			<label class="checkbox"><input id="showAllDevices" type="checkbox"> Alle Bluetooth-Geräte anzeigen</label>
+		</aside>
+	</main>
+
+	<section class="panel templates">
+		<h2>Vorlagen (lokal gespeichert)</h2>
+		<div class="row">
+			<input id="templateName" type="text" placeholder="Name der Vorlage">
+			<button id="saveTemplate" type="button">Aktuelles Etikett speichern</button>
+			<button id="exportBtn" type="button">Exportieren</button>
+			<button id="importBtn" type="button">Importieren</button>
+			<input id="importInput" type="file" accept="application/json" hidden>
+		</div>
+		<ul id="templateList"></ul>
+	</section>
+
+	<script src="js/vendor/qrcode.js"></script>
+	<script src="js/vendor/JsBarcode.all.min.js"></script>
+	<script type="module" src="js/app.js"></script>
+</body>
+</html>

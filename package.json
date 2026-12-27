@@ -1,0 +1,10 @@
+{
+	"name": "etikettendruckerei",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Offline-Etiketteneditor mit Direktdruck fuer Phomemo M200 ueber Web Bluetooth",
+	"scripts": {
+		"test": "node --test tests/*.test.mjs"
+	}
+}
