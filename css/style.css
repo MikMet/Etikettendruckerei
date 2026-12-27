@@ -128,3 +128,8 @@ main {
 	.toolbox { flex-direction: row; flex-wrap: wrap; align-items: center; }
 	.toolbox .hint { flex-basis: 100%; }
 }
+
+@media (pointer: coarse) {
+	.inspector input[type="text"], .inspector input[type="number"], .inspector select,
+	.templates input[type="text"], #elementProps textarea { font-size: 16px; }
+}
