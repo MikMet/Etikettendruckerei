@@ -1,5 +1,6 @@
 import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement } from './label.js';
-import { renderLabel, labelToRaster } from './render.js';
+import { renderLabel, labelToRaster, fitTextElement, fitTextElements } from './render.js';
+import { elementCenter, elementCorners, handleAt, handlePositions, hitTestElement, normalizeDegrees } from './geometry.js';
 import { BleTransport, buildM200Job, sendJob, M200 } from './printer.js';
 import * as storage from './storage.js';
 
@@ -26,10 +27,12 @@ function selectedElement() {
 }
 
 function touch() {
+	fitTextElements(state.label);
 	for (const el of state.label.elements) clampElement(el, state.label);
 	storage.saveCurrent(state.label);
-	refreshPreview();
+	const preview = refreshPreview();
 	refreshLabelInfo();
+	return preview;
 }
 
 function refreshLabelInfo() {
@@ -37,19 +40,45 @@ function refreshLabelInfo() {
 	$('labelInfo').textContent = `${widthMm} × ${heightMm} mm · ${elements.length} Element(e) · Druckkopf max. 75 mm breit`;
 }
 
+function drawSelection(canvas, element) {
+	const ctx = canvas.getContext('2d');
+	const corners = elementCorners(element, state.scale);
+	const positions = handlePositions(element, state.scale, { bounds: { width: canvas.width, height: canvas.height } });
+	ctx.strokeStyle = '#e02020';
+	ctx.fillStyle = '#fff';
+	ctx.lineWidth = 1.5;
+	ctx.setLineDash([5, 3]);
+	ctx.beginPath();
+	ctx.moveTo(corners.nw.x, corners.nw.y);
+	ctx.lineTo(corners.ne.x, corners.ne.y);
+	ctx.lineTo(corners.se.x, corners.se.y);
+	ctx.lineTo(corners.sw.x, corners.sw.y);
+	ctx.closePath();
+	ctx.stroke();
+	ctx.setLineDash([]);
+	ctx.beginPath();
+	ctx.moveTo(positions.topMid.x, positions.topMid.y);
+	ctx.lineTo(positions.rotate.x, positions.rotate.y);
+	ctx.stroke();
+	for (const name of ['nw', 'ne', 'se', 'sw']) {
+		const point = positions[name];
+		ctx.beginPath();
+		ctx.rect(point.x - 5, point.y - 5, 10, 10);
+		ctx.fill();
+		ctx.stroke();
+	}
+	ctx.beginPath();
+	ctx.arc(positions.rotate.x, positions.rotate.y, 6, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.stroke();
+}
+
 async function refreshPreview() {
 	const areaWidth = document.querySelector('.canvas-area').clientWidth || 600;
 	state.scale = Math.max(2, Math.min(8, (areaWidth - 32) / state.label.widthMm));
 	await renderLabel($('preview'), state.label, state.scale);
 	const el = selectedElement();
-	if (el) {
-		const ctx = $('preview').getContext('2d');
-		ctx.strokeStyle = '#e02020';
-		ctx.setLineDash([5, 3]);
-		ctx.lineWidth = 1;
-		ctx.strokeRect(el.x * state.scale - 1, el.y * state.scale - 1, el.w * state.scale + 2, el.h * state.scale + 2);
-		ctx.setLineDash([]);
-	}
+	if (el) drawSelection($('preview'), el);
 }
 
 // ---------- Elementen-Inspektor ----------
@@ -68,13 +97,13 @@ function numberField(labelText, value, onChange, { min = 0, max = 1000, step = 0
 	return wrapper;
 }
 
-function textField(labelText, value, onChange, { textarea = false } = {}) {
+function textField(labelText, value, onChange, { textarea = false, live = false } = {}) {
 	const wrapper = document.createElement('label');
 	wrapper.textContent = labelText;
 	const input = document.createElement(textarea ? 'textarea' : 'input');
 	if (!textarea) input.type = 'text';
 	input.value = value;
-	input.addEventListener('change', () => onChange(input.value));
+	input.addEventListener(live ? 'input' : 'change', () => onChange(input.value));
 	wrapper.appendChild(input);
 	return wrapper;
 }
@@ -115,10 +144,10 @@ function refreshElementProps() {
 		container.innerHTML = '<p class="hint">Kein Element ausgewählt.</p>';
 		return;
 	}
-	const update = (fn) => (value) => {
+	const update = (fn, rebuild = true) => (value) => {
 		fn(value);
 		touch();
-		refreshElementProps();
+		if (rebuild) refreshElementProps();
 	};
 
 	const typeNames = { text: 'Text', qr: 'QR-Code', barcode: 'Barcode', image: 'Bild' };
@@ -129,13 +158,21 @@ function refreshElementProps() {
 	const geometry = document.createElement('fieldset');
 	geometry.appendChild(numberField('X (mm)', el.x, update((v) => (el.x = v)), { max: state.label.widthMm }));
 	geometry.appendChild(numberField('Y (mm)', el.y, update((v) => (el.y = v)), { max: state.label.heightMm }));
-	geometry.appendChild(numberField('Breite (mm)', el.w, update((v) => (el.w = v)), { min: 1, max: state.label.widthMm }));
-	geometry.appendChild(numberField('Höhe (mm)', el.h, update((v) => (el.h = v)), { min: 1, max: state.label.heightMm }));
+	if (el.type === 'text') {
+		const hint = document.createElement('p');
+		hint.className = 'hint';
+		hint.textContent = 'Der Rahmen passt sich automatisch an den Text an.';
+		geometry.appendChild(hint);
+	} else {
+		geometry.appendChild(numberField('Breite (mm)', el.w, update((v) => (el.w = v)), { min: 1, max: state.label.widthMm }));
+		geometry.appendChild(numberField('Höhe (mm)', el.h, update((v) => (el.h = v)), { min: 1, max: state.label.heightMm }));
+	}
+	geometry.appendChild(numberField('Drehung (°)', el.rotation ?? 0, update((v) => (el.rotation = normalizeDegrees(v))), { min: 0, max: 359, step: 1 }));
 	container.appendChild(geometry);
 
 	const specific = document.createElement('fieldset');
 	if (el.type === 'text') {
-		specific.appendChild(textField('Inhalt', el.text, update((v) => (el.text = v)), { textarea: true }));
+		specific.appendChild(textField('Inhalt', el.text, update((v) => (el.text = v), false), { textarea: true, live: true }));
 		specific.appendChild(numberField('Schriftgröße (mm)', el.fontSizeMm, update((v) => (el.fontSizeMm = v)), { min: 1, max: 20, step: 0.5 }));
 		specific.appendChild(checkboxField('Fett', el.bold, update((v) => (el.bold = v))));
 		specific.appendChild(
@@ -199,46 +236,77 @@ function focusTextEditor() {
 
 // ---------- Vorschau: Auswahl und Verschieben ----------
 
-function eventToMm(event) {
+function eventToCanvasPoint(event) {
 	const canvas = $('preview');
 	const rect = canvas.getBoundingClientRect();
-	const pxX = ((event.clientX - rect.left) * canvas.width) / rect.width;
-	const pxY = ((event.clientY - rect.top) * canvas.height) / rect.height;
-	return { x: pxX / state.scale, y: pxY / state.scale };
+	return {
+		x: ((event.clientX - rect.left) * canvas.width) / rect.width,
+		y: ((event.clientY - rect.top) * canvas.height) / rect.height,
+	};
+}
+
+function eventToMm(event) {
+	const point = eventToCanvasPoint(event);
+	return { x: point.x / state.scale, y: point.y / state.scale };
 }
 
 function hitTest(point) {
 	const elements = state.label.elements;
 	for (let i = elements.length - 1; i >= 0; i--) {
-		const el = elements[i];
-		if (point.x >= el.x && point.x <= el.x + el.w && point.y >= el.y && point.y <= el.y + el.h) return el;
+		if (hitTestElement(elements[i], point)) return elements[i];
 	}
 	return null;
+}
+
+function createDrag(element, point, event, mode) {
+	const center = elementCenter(element);
+	return {
+		id: element.id,
+		mode,
+		startX: point.x,
+		startY: point.y,
+		startClientX: event.clientX,
+		startClientY: event.clientY,
+		origX: element.x,
+		origY: element.y,
+		origW: element.w,
+		origH: element.h,
+		origFontSize: element.fontSizeMm,
+		origRotation: element.rotation ?? 0,
+		centerX: center.x,
+		centerY: center.y,
+		startAngle: Math.atan2(point.y - center.y, point.x - center.x),
+		startDistance: Math.hypot(point.x - center.x, point.y - center.y),
+		pointerType: event.pointerType,
+		moved: false,
+	};
 }
 
 let drag = null;
 let editTap = false;
 const TAP_TOLERANCE_PX = 8;
+const HANDLE_HIT_RADIUS_PX = 14;
 
 function initPointerEvents() {
 	const canvas = $('preview');
 	canvas.addEventListener('pointerdown', (event) => {
 		editTap = false;
-		const point = eventToMm(event);
+		const canvasPoint = eventToCanvasPoint(event);
+		const point = { x: canvasPoint.x / state.scale, y: canvasPoint.y / state.scale };
+		const selected = selectedElement();
+		const handle = selected
+			? handleAt(selected, canvasPoint, state.scale, HANDLE_HIT_RADIUS_PX, { bounds: { width: canvas.width, height: canvas.height } })
+			: null;
+		if (selected && handle) {
+			drag = createDrag(selected, point, event, handle === 'rotate' ? 'rotate' : 'scale');
+			canvas.setPointerCapture(event.pointerId);
+			refreshPreview();
+			return;
+		}
 		const el = hitTest(point);
 		state.selectedId = el?.id ?? null;
 		if (el) {
-			drag = {
-				id: el.id,
-				startX: point.x,
-				startY: point.y,
-				startClientX: event.clientX,
-				startClientY: event.clientY,
-				origX: el.x,
-				origY: el.y,
-				pointerType: event.pointerType,
-				moved: false,
-			};
+			drag = createDrag(el, point, event, 'move');
 			canvas.setPointerCapture(event.pointerId);
 		}
 		refreshPreview();
@@ -253,16 +321,35 @@ function initPointerEvents() {
 		const el = state.label.elements.find((e) => e.id === drag.id);
 		if (!el) return;
 		const point = eventToMm(event);
-		el.x = drag.origX + (point.x - drag.startX);
-		el.y = drag.origY + (point.y - drag.startY);
-		clampElement(el, state.label);
+		if (drag.mode === 'move') {
+			el.x = drag.origX + (point.x - drag.startX);
+			el.y = drag.origY + (point.y - drag.startY);
+			clampElement(el, state.label);
+		} else if (drag.mode === 'rotate') {
+			const angle = Math.atan2(point.y - drag.centerY, point.x - drag.centerX);
+			const delta = ((angle - drag.startAngle) * 180) / Math.PI;
+			el.rotation = normalizeDegrees(Math.round(drag.origRotation + delta));
+		} else if (drag.mode === 'scale' && drag.startDistance > 0) {
+			const distance = Math.hypot(point.x - drag.centerX, point.y - drag.centerY);
+			const factor = distance / drag.startDistance;
+			if (el.type === 'text') {
+				el.fontSizeMm = Math.max(1, Math.min(20, drag.origFontSize * factor));
+				fitTextElement(el);
+			} else {
+				el.w = Math.max(1, drag.origW * factor);
+				el.h = Math.max(1, drag.origH * factor);
+			}
+			el.x = drag.centerX - el.w / 2;
+			el.y = drag.centerY - el.h / 2;
+			clampElement(el, state.label);
+		}
 		refreshPreview();
 	});
 	canvas.addEventListener('pointerup', () => {
 		if (!drag) return;
 		const finishedDrag = drag;
 		drag = null;
-		editTap = !finishedDrag.moved && finishedDrag.pointerType === 'touch' && selectedElement()?.type === 'text';
+		editTap = !finishedDrag.moved && finishedDrag.mode === 'move' && finishedDrag.pointerType === 'touch' && selectedElement()?.type === 'text';
 		touch();
 		refreshElementProps();
 	});
@@ -531,8 +618,7 @@ async function main() {
 	refreshTemplateList();
 	refreshElementProps();
 	refreshPrinterStatus();
-	await refreshPreview();
-	refreshLabelInfo();
+	await touch();
 
 	$('connectBtn').addEventListener('click', onConnectClick);
 	$('printBtn').addEventListener('click', onPrintClick);

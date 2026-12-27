@@ -9,8 +9,9 @@ Browser (localStorage) auf dem eigenen Gerät.
 
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
-- Elemente per Maus oder Touch verschieben; Texte durch kurzes Antippen bearbeiten
-- Größen und Positionen in mm einstellen
+- Textrahmen passen sich live an Text und Schriftgröße an
+- Elemente per Maus oder Touch verschieben, an Eck-Griffen skalieren und am runden Griff drehen
+- Texte durch kurzes Antippen bearbeiten; Position, Größe und Drehung sind auch numerisch einstellbar
 - **Vorlagen** lokal speichern, laden und löschen; Etiketten als JSON
   exportieren/importieren
 - **Direktdruck per Bluetooth (Web Bluetooth)** auf den M200, inklusive
@@ -69,7 +70,8 @@ Struktur:
 | Pfad | Inhalt |
 | --- | --- |
 | `js/label.js` | Etiketten-Modell, Element-Standardwerte, Formate |
-| `js/render.js` | Rendert Etiketten auf Canvas, erzeugt das 1-Bit-Druckraster |
+| `js/geometry.js` | Rotierte Trefferflächen, Auswahlrahmen und Griffpositionen |
+| `js/render.js` | Rendert Etiketten auf Canvas, misst Text und erzeugt das 1-Bit-Druckraster |
 | `js/raster.js` | Reine Raster-Funktionen (Schwellwert, Dithering, Bit-Packing) |
 | `js/printer.js` | M200-Druckjob und Web-Bluetooth-Transport |
 | `js/storage.js` | Lokaler Speicher (Vorlagen, Einstellungen) |

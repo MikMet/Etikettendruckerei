@@ -31,7 +31,7 @@ export function createLabel(widthMm = 50, heightMm = 30) {
 export function createElement(type, label) {
 	const cx = label.widthMm / 2;
 	const cy = label.heightMm / 2;
-	const base = { id: uid(), x: 0, y: 0, w: 0, h: 0 };
+	const base = { id: uid(), x: 0, y: 0, w: 0, h: 0, rotation: 0 };
 	switch (type) {
 		case 'text':
 			return {
