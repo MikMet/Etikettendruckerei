@@ -9,7 +9,8 @@ Browser (localStorage) auf dem eigenen Gerät.
 
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
-- Elemente auf dem Etikett mit der Maus verschieben, Größen und Positionen in mm
+- Elemente per Maus oder Touch verschieben; Texte durch kurzes Antippen bearbeiten
+- Größen und Positionen in mm einstellen
 - **Vorlagen** lokal speichern, laden und löschen; Etiketten als JSON
   exportieren/importieren
 - **Direktdruck per Bluetooth (Web Bluetooth)** auf den M200, inklusive

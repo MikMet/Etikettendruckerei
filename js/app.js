@@ -188,6 +188,15 @@ function refreshElementProps() {
 	container.appendChild(remove);
 }
 
+function focusTextEditor() {
+	if (selectedElement()?.type !== 'text') return;
+	const textarea = $('elementProps').querySelector('textarea');
+	if (!textarea) return;
+	textarea.scrollIntoView({ block: 'center', inline: 'nearest' });
+	textarea.focus({ preventScroll: true });
+	textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+}
+
 // ---------- Vorschau: Auswahl und Verschieben ----------
 
 function eventToMm(event) {
@@ -208,15 +217,28 @@ function hitTest(point) {
 }
 
 let drag = null;
+let editTap = false;
+const TAP_TOLERANCE_PX = 8;
 
 function initPointerEvents() {
 	const canvas = $('preview');
 	canvas.addEventListener('pointerdown', (event) => {
+		editTap = false;
 		const point = eventToMm(event);
 		const el = hitTest(point);
 		state.selectedId = el?.id ?? null;
 		if (el) {
-			drag = { id: el.id, startX: point.x, startY: point.y, origX: el.x, origY: el.y };
+			drag = {
+				id: el.id,
+				startX: point.x,
+				startY: point.y,
+				startClientX: event.clientX,
+				startClientY: event.clientY,
+				origX: el.x,
+				origY: el.y,
+				pointerType: event.pointerType,
+				moved: false,
+			};
 			canvas.setPointerCapture(event.pointerId);
 		}
 		refreshPreview();
@@ -224,6 +246,10 @@ function initPointerEvents() {
 	});
 	canvas.addEventListener('pointermove', (event) => {
 		if (!drag) return;
+		if (!drag.moved) {
+			drag.moved = Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) > TAP_TOLERANCE_PX;
+		}
+		if (!drag.moved) return;
 		const el = state.label.elements.find((e) => e.id === drag.id);
 		if (!el) return;
 		const point = eventToMm(event);
@@ -233,11 +259,21 @@ function initPointerEvents() {
 		refreshPreview();
 	});
 	canvas.addEventListener('pointerup', () => {
-		if (drag) {
-			drag = null;
-			touch();
-			refreshElementProps();
-		}
+		if (!drag) return;
+		const finishedDrag = drag;
+		drag = null;
+		editTap = !finishedDrag.moved && finishedDrag.pointerType === 'touch' && selectedElement()?.type === 'text';
+		touch();
+		refreshElementProps();
+	});
+	canvas.addEventListener('pointercancel', () => {
+		drag = null;
+		editTap = false;
+	});
+	canvas.addEventListener('click', () => {
+		if (!editTap) return;
+		editTap = false;
+		focusTextEditor();
 	});
 }
 
