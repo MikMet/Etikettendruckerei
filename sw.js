@@ -1,13 +1,14 @@
 // Service Worker: vollständiger Offline-Betrieb nach dem ersten Laden.
 // Es werden ausschliesslich eigene, lokale Dateien aus dem Cache ausgeliefert.
 
-const CACHE = 'etikettendruckerei-v2';
+const CACHE = 'etikettendruckerei-v3';
 const ASSETS = [
 	'.',
 	'index.html',
 	'css/style.css',
 	'js/app.js',
 	'js/label.js',
+	'js/geometry.js',
 	'js/render.js',
 	'js/raster.js',
 	'js/printer.js',

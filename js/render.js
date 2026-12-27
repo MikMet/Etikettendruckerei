@@ -5,6 +5,35 @@ import { rgbaToGrayscale, floydSteinbergGray, thresholdGray, packBits, alignRast
 import { M200 } from './printer.js';
 
 const imageCache = new Map();
+const TEXT_LINE_HEIGHT = 1.2;
+
+function textFont(element, scale) {
+	return `${element.bold ? 'bold ' : ''}${element.fontSizeMm * scale}px system-ui, -apple-system, sans-serif`;
+}
+
+export function fitTextElement(element) {
+	if (element.type !== 'text') return element;
+	const canvas = document.createElement('canvas');
+	const ctx = canvas.getContext('2d');
+	const scale = DOTS_PER_MM;
+	ctx.font = textFont(element, scale);
+	const lines = String(element.text ?? '').split('\n');
+	const widthPx = Math.max(1, ...lines.map((line) => ctx.measureText(line).width));
+	const width = Math.max(1, widthPx / scale);
+	const height = Math.max(1, lines.length * element.fontSizeMm * TEXT_LINE_HEIGHT);
+	const centerX = element.x + element.w / 2;
+	const right = element.x + element.w;
+	if (element.align === 'center') element.x = centerX - width / 2;
+	else if (element.align === 'right') element.x = right - width;
+	element.w = width;
+	element.h = height;
+	return element;
+}
+
+export function fitTextElements(label) {
+	for (const element of label.elements) fitTextElement(element);
+	return label;
+}
 
 function loadImage(src) {
 	if (imageCache.has(src)) return imageCache.get(src);
@@ -20,11 +49,11 @@ function loadImage(src) {
 
 function drawText(ctx, el, scale) {
 	const fontPx = el.fontSizeMm * scale;
-	ctx.font = `${el.bold ? 'bold ' : ''}${fontPx}px system-ui, -apple-system, sans-serif`;
+	ctx.font = textFont(el, scale);
 	ctx.fillStyle = '#000';
 	ctx.textBaseline = 'top';
 	const lines = String(el.text ?? '').split('\n');
-	const lineHeight = fontPx * 1.2;
+	const lineHeight = fontPx * TEXT_LINE_HEIGHT;
 	lines.forEach((line, i) => {
 		const y = el.y * scale + i * lineHeight;
 		if (el.align === 'center') {
@@ -130,6 +159,11 @@ export async function renderLabel(canvas, label, scale, { forPrint = false } = {
 	ctx.save();
 	for (const el of label.elements) {
 		ctx.save();
+		const centerX = (el.x + el.w / 2) * scale;
+		const centerY = (el.y + el.h / 2) * scale;
+		ctx.translate(centerX, centerY);
+		ctx.rotate(((el.rotation ?? 0) * Math.PI) / 180);
+		ctx.translate(-centerX, -centerY);
 		ctx.beginPath();
 		ctx.rect(el.x * scale, el.y * scale, el.w * scale, el.h * scale);
 		ctx.clip();
@@ -154,6 +188,7 @@ export async function renderLabel(canvas, label, scale, { forPrint = false } = {
 // Wandelt ein Etikett in das 1-Bit-Raster fuer den M200 um (Druckkopfbreite,
 // zentriert). Rückgabe: { data, widthBytes, heightLines }
 export async function labelToRaster(label) {
+	fitTextElements(label);
 	const canvas = document.createElement('canvas');
 	await renderLabel(canvas, label, DOTS_PER_MM, { forPrint: true });
 	const ctx = canvas.getContext('2d', { willReadFrequently: true });
