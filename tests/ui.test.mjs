@@ -17,7 +17,7 @@ const requiredIds = [
 	'density', 'densityValue', 'copies', 'showAllDevices', 'showAllDevicesHint',
 	'labelName', 'labelWidth', 'labelHeight', 'labelGapMm', 'labelGapHint', 'presetSelect', 'labelInfo', 'labelWidthHint',
 	'preview', 'elementProps', 'log',
-	'templateName', 'saveTemplate', 'templateList', 'templateSearch', 'templatePreview', 'templateCount', 'exportBtn', 'importBtn', 'importInput',
+	'templateName', 'saveTemplate', 'templateList', 'templateSearch', 'templateCount', 'exportBtn', 'importBtn', 'importInput',
 	'brandHome', 'startViewTitle', 'startViewDescription', 'newLabelForm', 'newLabelName', 'newLabelManufacturer', 'newLabelPreset',
 	'newLabelWidth', 'newLabelHeight', 'newLabelGapMm', 'newLabelGapHint', 'startTemplateList', 'resumeLabelBtn',
 	'mainMenuBtn', 'mainMenu', 'printerSubmenu', 'printerModelOptions', 'printerModelName', 'menuPrinterModelName',
@@ -190,13 +190,15 @@ test('UI: Etikettendetails liegen in der Etikettenauswahl statt im Editor', () =
 	assert.match(editor, /Weiter zum Druckdialog/);
 });
 
-test('UI: Vorlagen-Browser enthält Suche, Auswahlliste und Vorschaubereich', () => {
+test('UI: Kompakte Vorlagenkarten im Browser und auf dem Startbildschirm', () => {
 	assert.match(html, /id="templateSearch" type="search"/);
-	assert.match(html, /id="templateList" class="template-list"/);
-	assert.match(html, /id="templatePreview" class="template-preview"/);
+	assert.match(html, /id="templateList" class="template-grid"/);
+	assert.match(html, /id="startTemplateList" class="template-grid start-template-grid"/);
 	assert.match(html, /id="templateCount" class="view-badge"/);
-	assert.match(app, /await renderLabel\(canvas, template\.label, scale\)/);
-	assert.match(app, /Im Editor öffnen/);
+	assert.doesNotMatch(html, /templatePreview|template-preview-details/);
+	assert.match(app, /function createTemplateCard/);
+	assert.match(app, /async function renderTemplateThumbnail/);
+	assert.doesNotMatch(app, /appendTemplateDetail|refreshTemplatePreview/);
 });
 
 test('UI: Hersteller und Etikettenabstand liegen in der Auswahl statt im Druckmenü', () => {
