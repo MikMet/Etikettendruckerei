@@ -12,8 +12,6 @@ export const PRINTER_MODELS = [
 		bluetoothNamePrefixes: ['M200', 'M250', 'Phomemo'],
 		defaultSettings: {
 			density: 6,
-			feedEnabled: true,
-			feedMm: 5,
 			copies: 1,
 			showAllDevices: false,
 		},

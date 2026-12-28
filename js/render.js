@@ -157,6 +157,11 @@ export async function renderLabel(canvas, label, scale, { forPrint = false } = {
 	ctx.fillStyle = '#fff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	ctx.save();
+	if (label.shape === 'round') {
+		ctx.beginPath();
+		ctx.arc(canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) / 2, 0, Math.PI * 2);
+		ctx.clip();
+	}
 	for (const el of label.elements) {
 		ctx.save();
 		const centerX = (el.x + el.w / 2) * scale;

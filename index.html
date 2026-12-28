@@ -120,11 +120,14 @@
 								<h2 id="newLabelTitle">Neues Etikett</h2>
 								<form id="newLabelForm">
 									<div class="field"><label for="newLabelName">Name</label><input id="newLabelName" type="text" value="Etikett" autocomplete="off" required></div>
-									<div class="field"><label for="newLabelPreset">Format</label><select id="newLabelPreset"></select></div>
+									<div class="field"><label for="newLabelManufacturer">Etikettenhersteller</label><select id="newLabelManufacturer"></select></div>
+									<div class="field"><label for="newLabelPreset">Etikette</label><select id="newLabelPreset"></select></div>
 									<div class="field-row">
-										<div class="field"><label for="newLabelWidth">Breite (mm)</label><input id="newLabelWidth" type="number" min="10" max="75" step="1" value="50" required></div>
-										<div class="field"><label for="newLabelHeight">Höhe (mm)</label><input id="newLabelHeight" type="number" min="5" max="1000" step="1" value="30" required></div>
+										<div class="field"><label for="newLabelWidth">Breite (mm)</label><input id="newLabelWidth" type="number" min="10" max="75" step="1" value="40" readonly required></div>
+										<div class="field"><label for="newLabelHeight">Höhe (mm)</label><input id="newLabelHeight" type="number" min="5" max="1000" step="1" value="30" readonly required></div>
 									</div>
+									<div class="field"><label for="newLabelGapMm">Abstand zwischen Etiketten (mm)</label><input id="newLabelGapMm" type="number" min="0" max="30" step="0.5" value="2" required></div>
+									<p id="newLabelGapHint" class="field-hint">2 mm ist ein editierbarer Startwert, keine einheitliche Herstellerangabe. Bitte an deine Rolle anpassen.</p>
 									<button class="button button--accent button--full" type="submit">Etikett erstellen und gestalten</button>
 								</form>
 							</section>
@@ -142,6 +145,8 @@
 									<div class="field"><label for="labelWidth">Breite (mm)</label><input id="labelWidth" type="number" min="10" max="75" step="1"></div>
 									<div class="field"><label for="labelHeight">Höhe (mm)</label><input id="labelHeight" type="number" min="5" max="1000" step="1"></div>
 								</div>
+								<div class="field"><label for="labelGapMm">Abstand zwischen Etiketten (mm)</label><input id="labelGapMm" type="number" min="0" max="30" step="0.5"></div>
+								<p id="labelGapHint" class="field-hint">Wird zwischen den Exemplaren übertragen. 0 mm für Endlosmaterial.</p>
 								<p id="labelWidthHint" class="field-hint">Maximale Druckbreite: 75 mm. Das Etikett wird zentriert ausgegeben.</p>
 							</div>
 						</details>
@@ -200,17 +205,14 @@
 							<button id="printBtn" class="button button--accent button--large" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg><span>Etikett drucken</span></button>
 						</section>
 						<section class="card print-settings">
-							<div class="card-heading"><div><h2>Druckeinstellungen</h2><p>Dichte, Vorschub und Exemplare</p></div></div>
+							<div class="card-heading"><div><h2>Druckeinstellungen</h2><p>Dichte und Exemplare</p></div></div>
 							<div class="field density-field">
 								<div class="label-row"><label for="density">Druckdichte</label><output id="densityValue" for="density">6</output></div>
 								<input id="density" type="range" min="1" max="8" step="1">
 								<div class="range-labels"><span>1 · heller</span><span>8 · dunkler</span></div>
 							</div>
-							<div class="settings-grid">
-								<div class="field"><label for="feedMm">Vorschub (mm)</label><input id="feedMm" type="number" min="0" max="30" step="1"></div>
-								<div class="field"><label for="copies">Exemplare</label><input id="copies" type="number" min="1" max="20" step="1"></div>
-							</div>
-							<label class="check-card" for="feedEnabled"><input id="feedEnabled" type="checkbox"><span><strong>Vorschub nach dem Druck</strong><small>Etikett nach dem Drucken weiter transportieren</small></span></label>
+							<div class="field"><label for="copies">Exemplare</label><input id="copies" type="number" min="1" max="20" step="1"></div>
+							<p class="field-hint">Der Abstand zwischen den Exemplaren wird in der Etikettenauswahl festgelegt.</p>
 							<div class="card-divider">
 								<label class="check-card" for="showAllDevices"><input id="showAllDevices" type="checkbox"><span><strong>Alle Bluetooth-Geräte anzeigen</strong><small>Hilfreich, wenn das ausgewählte Modell mit Namensfilter nicht erscheint</small></span></label>
 								<p id="showAllDevicesHint" class="field-hint" hidden>Auf iOS ist diese Option automatisch aktiv.</p>

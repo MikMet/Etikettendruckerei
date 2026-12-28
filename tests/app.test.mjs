@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPrinterJob, initMainMenu, initPrinterOptions, initStartView, state } from '../js/app.js';
+import { buildPrintJobs, buildPrinterJob, initMainMenu, initPrinterOptions, initStartView, state } from '../js/app.js';
 import { M200, buildM200Job } from '../js/printer.js';
 import { PRINTER_MODELS } from '../js/printers.js';
 import * as storage from '../js/storage.js';
@@ -13,7 +13,17 @@ import {
 } from './helpers/fake-dom.mjs';
 
 function resetState() {
-	state.label = { version: 1, name: 'Etikett', widthMm: 50, heightMm: 30, elements: [] };
+	state.label = {
+		version: 1,
+		name: 'Etikett',
+		widthMm: 50,
+		heightMm: 30,
+		manufacturerId: 'custom',
+		formatId: 'custom',
+		gapMm: 0,
+		shape: 'rectangle',
+		elements: [],
+	};
 	state.selectedId = null;
 	state.selectedPrinterId = M200.id;
 	state.settings = { ...M200.defaultSettings };
@@ -31,7 +41,7 @@ function createPrinterDom() {
 	const window = new FakeWindow();
 	for (const id of [
 		'mainMenuBtn', 'mainMenu', 'printerModelOptions', 'newLabelWidth', 'labelWidth',
-		'labelWidthHint', 'labelInfo', 'density', 'densityValue', 'feedEnabled', 'feedMm',
+		'labelWidthHint', 'labelInfo', 'density', 'densityValue',
 		'copies', 'showAllDevices', 'showAllDevicesHint', 'printerStatus', 'printViewStatus',
 		'printBtn', 'connectBtn', 'printerModelName', 'menuPrinterModelName',
 	]) document.register(id);
@@ -67,8 +77,9 @@ function createWorkflowDom() {
 	const document = new FakeDocument();
 	const window = new FakeWindow();
 	for (const id of [
-		'newLabelPreset', 'newLabelName', 'newLabelWidth', 'newLabelHeight', 'newLabelForm',
-		'resumeLabelBtn', 'brandHome', 'labelName', 'labelWidth', 'labelHeight', 'presetSelect',
+		'newLabelManufacturer', 'newLabelPreset', 'newLabelName', 'newLabelWidth', 'newLabelHeight',
+		'newLabelGapMm', 'newLabelGapHint', 'newLabelForm', 'resumeLabelBtn', 'brandHome',
+		'labelName', 'labelWidth', 'labelHeight', 'labelGapMm', 'labelGapHint', 'presetSelect',
 		'elementProps', 'labelInfo', 'preview',
 	]) document.register(id);
 	document.getElementById('newLabelName').value = 'Etikett';
@@ -78,6 +89,9 @@ function createWorkflowDom() {
 		fillRect() {},
 		save() {},
 		restore() {},
+		beginPath() {},
+		arc() {},
+		clip() {},
 	};
 	const canvasArea = new FakeElement();
 	canvasArea.clientWidth = 600;
@@ -139,7 +153,7 @@ test('Druckerauswahl: erzeugt Modelloptionen, wechselt Einstellungen und sperrt 
 		name: 'Future Printer',
 		maxWidthMm: 60,
 		bluetoothNamePrefixes: ['Future'],
-		defaultSettings: { ...M200.defaultSettings, density: 4, feedMm: 7, copies: 2 },
+		defaultSettings: { ...M200.defaultSettings, density: 4, copies: 2, showAllDevices: true },
 	};
 	PRINTER_MODELS.push(futureModel);
 	const { document, window } = createPrinterDom();
@@ -156,7 +170,7 @@ test('Druckerauswahl: erzeugt Modelloptionen, wechselt Einstellungen und sperrt 
 		inputs[1].dispatch('change');
 		assert.equal(state.selectedPrinterId, futureModel.id);
 		assert.equal(state.settings.density, 4);
-		assert.equal(state.settings.feedMm, 7);
+		assert.equal(state.settings.showAllDevices, true);
 		assert.equal(state.settings.copies, 2);
 		assert.equal(storage.loadSelectedPrinterId(), futureModel.id);
 		assert.equal(state.transport.disconnectCalls, 1);
@@ -178,7 +192,7 @@ test('Druckerauswahl: erzeugt Modelloptionen, wechselt Einstellungen und sperrt 
 	}
 });
 
-test('Etikettenauswahl: Formular erstellt das Etikett und die Buttons führen durch den Workflow', async () => {
+test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow funktionieren', async () => {
 	const { document, window, sections } = createWorkflowDom();
 	const localStorage = createLocalStorage();
 	class FakeCustomEvent {
@@ -196,16 +210,37 @@ test('Etikettenauswahl: Formular erstellt das Etikett und die Buttons führen du
 	try {
 		resetState();
 		initStartView();
+		assert.equal(document.getElementById('newLabelManufacturer').value, 'phomemo');
+		assert.equal(document.getElementById('newLabelPreset').value, 'phomemo-40x30');
+		assert.equal(document.getElementById('newLabelWidth').value, 40);
+		assert.equal(document.getElementById('newLabelHeight').value, 30);
+		assert.equal(document.getElementById('newLabelWidth').readOnly, true);
+		assert.equal(document.getElementById('newLabelGapMm').value, 2);
+
+		document.getElementById('newLabelPreset').value = 'phomemo-50x30';
+		document.getElementById('newLabelPreset').dispatch('change');
+		assert.equal(document.getElementById('newLabelWidth').value, 50);
+		assert.equal(document.getElementById('newLabelHeight').value, 30);
+		document.getElementById('newLabelGapMm').value = '2.5';
+		document.getElementById('newLabelGapMm').dispatch('change');
+		assert.deepEqual(storage.loadLabelFormatOverrides('phomemo-50x30'), { gapMm: 2.5 });
+		document.getElementById('newLabelPreset').value = 'phomemo-40x30';
+		document.getElementById('newLabelPreset').dispatch('change');
+		document.getElementById('newLabelPreset').value = 'phomemo-50x30';
+		document.getElementById('newLabelPreset').dispatch('change');
+		assert.equal(document.getElementById('newLabelGapMm').value, 2.5);
 		document.getElementById('newLabelName').value = 'Testetikett';
-		document.getElementById('newLabelWidth').value = '40';
-		document.getElementById('newLabelHeight').value = '20';
 		const submit = document.getElementById('newLabelForm').dispatch('submit');
 		await new Promise((resolve) => setImmediate(resolve));
 
 		assert.equal(submit.defaultPrevented, true);
 		assert.equal(state.label.name, 'Testetikett');
-		assert.equal(state.label.widthMm, 40);
-		assert.equal(state.label.heightMm, 20);
+		assert.equal(state.label.widthMm, 50);
+		assert.equal(state.label.heightMm, 30);
+		assert.equal(state.label.gapMm, 2.5);
+		assert.equal(state.label.manufacturerId, 'phomemo');
+		assert.equal(state.label.formatId, 'phomemo-50x30');
+		assert.equal(state.label.shape, 'rectangle');
 		assert.equal(storage.loadCurrent().name, 'Testetikett');
 		assert.equal(window.location.hash, '#editor');
 		assert.equal(document.title, 'Gestalten · Etikettendruckerei');
@@ -216,6 +251,23 @@ test('Etikettenauswahl: Formular erstellt das Etikett und die Buttons führen du
 		assert.deepEqual(sections.map((section) => section.hidden), [false, true, true, true]);
 		document.getElementById('resumeLabelBtn').dispatch('click');
 		assert.equal(window.location.hash, '#editor');
+
+		document.getElementById('brandHome').dispatch('click');
+		document.getElementById('newLabelManufacturer').value = 'custom';
+		document.getElementById('newLabelManufacturer').dispatch('change');
+		assert.equal(document.getElementById('newLabelPreset').value, 'custom');
+		assert.equal(document.getElementById('newLabelWidth').readOnly, false);
+		assert.equal(document.getElementById('newLabelHeight').readOnly, false);
+		assert.equal(document.getElementById('newLabelGapMm').value, 0);
+		document.getElementById('newLabelWidth').value = '45';
+		document.getElementById('newLabelHeight').value = '25';
+		document.getElementById('newLabelForm').dispatch('submit');
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(state.label.widthMm, 45);
+		assert.equal(state.label.heightMm, 25);
+		assert.equal(state.label.manufacturerId, 'custom');
+		assert.equal(state.label.formatId, 'custom');
+		assert.equal(state.label.gapMm, 0);
 	} finally {
 		restore();
 	}
@@ -231,4 +283,17 @@ test('Druckjob: wählt das M200-Protokoll und meldet fehlende Protokolle', () =>
 		() => buildPrinterJob({ name: 'Unbekannt', jobType: 'unknown' }, raster, {}),
 		/Druckprotokoll für Unbekannt ist nicht implementiert/,
 	);
+});
+
+test('Druckjobs: Etikettenabstand wird nur zwischen den Exemplaren ausgegeben', () => {
+	const raster = { data: new Uint8Array(76 * 4), widthBytes: 76, heightLines: 4 };
+	const jobs = buildPrintJobs(M200, raster, { density: 6, gapMm: 2, copies: 3 });
+	assert.equal(jobs.length, 3);
+	assert.deepEqual([...jobs[0].at(-1).data], [0x1b, 0x4a, 16]);
+	assert.deepEqual([...jobs[1].at(-1).data], [0x1b, 0x4a, 16]);
+	assert.equal(jobs[2].at(-1).progress, true);
+
+	const continuousJobs = buildPrintJobs(M200, raster, { density: 6, gapMm: 0, copies: 2 });
+	assert.equal(continuousJobs[0].at(-1).progress, true);
+	assert.equal(continuousJobs[1].at(-1).progress, true);
 });
