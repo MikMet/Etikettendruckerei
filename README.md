@@ -7,10 +7,11 @@ Browser (localStorage) auf dem eigenen Gerät.
 
 ## Funktionen
 
-- Moderne, menügesteuerte Oberfläche mit den Bereichen **Gestalten**, **Drucken**
-  und **Vorlagen**; seitliche Navigation auf dem Desktop und untere Menüleiste
-  auf Smartphones
-- Startdialog für **neue Etiketten mit Formatwahl** oder das Öffnen einer
+- Normale Schrittfolge **Etikettenauswahl → Editor → Druckdialog** ohne modalen
+  Startdialog; seitliche Navigation auf dem Desktop und untere Menüleiste auf Smartphones
+- Hamburger-Hauptmenü mit Drucker-Untermenü; das ausgewählte Modell steht dauerhaft
+  in der Kopfzeile und alle Druckeinstellungen werden getrennt je Druckermodell gespeichert
+- Etikettenauswahl für **neue Etiketten mit Formatwahl** oder das Öffnen einer
   **gespeicherten Vorlage**; der zuletzt bearbeitete Stand kann fortgesetzt werden.
   Name, Format und Maße des aktuellen Etiketts lassen sich dort einklappbar bearbeiten
 - Statusmeldungen wie „Verbunden mit …“ blenden sich nach vier Sekunden automatisch aus
@@ -44,6 +45,8 @@ Browser (localStorage) auf dem eigenen Gerät.
   unterstützen kein Web Bluetooth.
 - Drucker einschalten, die **Phomemo-App auf dem Smartphone schließen**
   (der M200 nimmt nur eine Bluetooth-Verbindung gleichzeitig an).
+- Im Hamburger-Menü unter **„Drucker“** das Modell **„Phomemo M200“** auswählen.
+  Die Druckeinstellungen gelten jeweils nur für das ausgewählte Modell.
 - In der App **„Drucker verbinden“** klicken und den M200 auswählen.
   Wird er nicht gefunden: Option **„Alle Bluetooth-Geräte anzeigen“**
   aktivieren und erneut verbinden.
@@ -90,7 +93,8 @@ Struktur:
 | `js/render.js` | Rendert Etiketten auf Canvas, misst Text und erzeugt das 1-Bit-Druckraster |
 | `js/raster.js` | Reine Raster-Funktionen (Schwellwert, Dithering, Bit-Packing) |
 | `js/printer.js` | M200-Druckjob und Web-Bluetooth-Transport |
-| `js/storage.js` | Lokaler Speicher (Vorlagen, Einstellungen) |
+| `js/printers.js` | Erweiterbare Druckermodell-Registry und Modell-Standardwerte |
+| `js/storage.js` | Lokaler Speicher (Vorlagen, modellspezifische Einstellungen) |
 | `js/ui.js` | Menünavigation und sichtbare Bereiche |
 | `js/app.js` | Oberfläche und Ablaufsteuerung |
 | `icons/logo.png`, `icons/brand-*.png` | Logo für App-Titel und Anwendungssymbole |

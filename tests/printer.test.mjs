@@ -162,6 +162,19 @@ test('BleTransport: Alle Geraete verwendet ebenfalls vollstaendige UUID-Strings'
 	});
 });
 
+test('BleTransport: Namensfilter kommen aus dem ausgewählten Druckermodell', async () => {
+	let request;
+	const device = createMockDevice();
+	await withMockBluetooth(async (options) => {
+		request = options;
+		return device;
+	}, async () => {
+		const transport = new BleTransport();
+		await transport.connect({ namePrefixes: ['FuturePrinter'] });
+	});
+	assert.deepEqual(request.filters, [{ namePrefix: 'FuturePrinter' }]);
+});
+
 test('describeError: Bluetooth-Fehler ohne message bleiben lesbar', () => {
 	const detail = 'requestDevice request payload could not be parsed';
 	assert.equal(describeError({ error: detail }), detail);

@@ -1,7 +1,8 @@
-const VIEW_IDS = new Set(['editor', 'print', 'templates']);
+const VIEW_IDS = new Set(['start', 'editor', 'print', 'templates']);
 const VIEW_TITLES = {
+	start: 'Etikettenauswahl',
 	editor: 'Gestalten',
-	print: 'Drucken',
+	print: 'Druckdialog',
 	templates: 'Vorlagen',
 };
 
@@ -36,11 +37,11 @@ export function isViewId(value) {
 
 function viewFromHash() {
 	const value = window.location.hash.slice(1);
-	return isViewId(value) ? value : 'editor';
+	return isViewId(value) ? value : 'start';
 }
 
 export function showView(view, { updateHistory = true } = {}) {
-	const nextView = isViewId(view) ? view : 'editor';
+	const nextView = isViewId(view) ? view : 'start';
 	const changed = currentView !== nextView;
 
 	document.querySelectorAll('[data-view]').forEach((section) => {
@@ -54,9 +55,7 @@ export function showView(view, { updateHistory = true } = {}) {
 	});
 
 	currentView = nextView;
-	document.title = nextView === 'editor'
-		? 'Etikettendruckerei'
-		: `${VIEW_TITLES[nextView]} · Etikettendruckerei`;
+	document.title = `${VIEW_TITLES[nextView]} · Etikettendruckerei`;
 
 	if (updateHistory && window.location.hash !== `#${nextView}`) {
 		try {
@@ -87,7 +86,7 @@ export function initUI() {
 
 	if (!window.location.hash) {
 		try {
-			window.history.replaceState(null, '', '#editor');
+			window.history.replaceState(null, '', '#start');
 		} catch {
 			// Die Navigation funktioniert auch ohne History-API.
 		}

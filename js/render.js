@@ -185,16 +185,16 @@ export async function renderLabel(canvas, label, scale, { forPrint = false } = {
 	return canvas;
 }
 
-// Wandelt ein Etikett in das 1-Bit-Raster fuer den M200 um (Druckkopfbreite,
-// zentriert). Rückgabe: { data, widthBytes, heightLines }
-export async function labelToRaster(label) {
+// Wandelt ein Etikett in ein zentriertes 1-Bit-Raster fuer das Druckermodell um.
+// Rückgabe: { data, widthBytes, heightLines }
+export async function labelToRaster(label, model = M200) {
 	fitTextElements(label);
 	const canvas = document.createElement('canvas');
-	await renderLabel(canvas, label, DOTS_PER_MM, { forPrint: true });
+	await renderLabel(canvas, label, model.dotsPerMm, { forPrint: true });
 	const ctx = canvas.getContext('2d', { willReadFrequently: true });
 	const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 	const gray = rgbaToGrayscale(imageData.data, canvas.width, canvas.height);
 	const bits = thresholdGray(gray, 128);
 	const packed = packBits(bits, canvas.width, canvas.height);
-	return alignRasterCenter(packed, M200.widthBytes);
+	return alignRasterCenter(packed, model.widthBytes);
 }

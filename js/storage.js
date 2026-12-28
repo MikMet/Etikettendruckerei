@@ -1,10 +1,10 @@
-// Lokaler Speicher: Vorlagen, aktuelles Etikett und Einstellungen.
-// Ausschliesslich localStorage, keine Netzwerkzugriffe.
+import { DEFAULT_PRINTER_ID, findPrinterModel, getPrinterModel } from './printers.js';
 
 const KEYS = {
 	templates: 'etikettendruckerei.templates.v1',
 	current: 'etikettendruckerei.current.v1',
 	settings: 'etikettendruckerei.settings.v1',
+	printers: 'etikettendruckerei.printers.v1',
 };
 
 function read(key, fallback) {
@@ -18,6 +18,23 @@ function read(key, fallback) {
 
 function write(key, value) {
 	localStorage.setItem(key, JSON.stringify(value));
+}
+
+function readPrinterData() {
+	const stored = read(KEYS.printers, null);
+	const data = stored && typeof stored === 'object' && !Array.isArray(stored)
+		? stored
+		: { selectedModelId: DEFAULT_PRINTER_ID, models: {} };
+	if (!data.models || typeof data.models !== 'object' || Array.isArray(data.models)) data.models = {};
+	const legacy = read(KEYS.settings, null);
+	if (legacy && typeof legacy === 'object' && !Array.isArray(legacy) && !data.models[DEFAULT_PRINTER_ID]) {
+		data.models[DEFAULT_PRINTER_ID] = { ...legacy };
+	}
+	return data;
+}
+
+function writePrinterData(data) {
+	write(KEYS.printers, data);
 }
 
 export function loadTemplates() {
@@ -48,10 +65,39 @@ export function saveCurrent(label) {
 	write(KEYS.current, label);
 }
 
+export function loadSelectedPrinterId() {
+	const data = readPrinterData();
+	return findPrinterModel(data.selectedModelId) ? data.selectedModelId : DEFAULT_PRINTER_ID;
+}
+
+export function saveSelectedPrinterId(modelId) {
+	if (!findPrinterModel(modelId)) throw new Error(`Unbekanntes Druckermodell: ${modelId}`);
+	const data = readPrinterData();
+	data.selectedModelId = modelId;
+	writePrinterData(data);
+}
+
+export function loadPrinterSettings(modelId) {
+	const model = getPrinterModel(modelId);
+	const saved = readPrinterData().models[model.id];
+	return {
+		...model.defaultSettings,
+		...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}),
+	};
+}
+
+export function savePrinterSettings(modelId, settings) {
+	const model = findPrinterModel(modelId);
+	if (!model) throw new Error(`Unbekanntes Druckermodell: ${modelId}`);
+	const data = readPrinterData();
+	data.models[model.id] = { ...settings };
+	writePrinterData(data);
+}
+
 export function loadSettings() {
-	return read(KEYS.settings, { density: 6, feedEnabled: true, feedMm: 5, copies: 1, showAllDevices: false });
+	return loadPrinterSettings(DEFAULT_PRINTER_ID);
 }
 
 export function saveSettings(settings) {
-	write(KEYS.settings, settings);
+	savePrinterSettings(DEFAULT_PRINTER_ID, settings);
 }
