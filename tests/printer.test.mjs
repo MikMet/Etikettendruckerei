@@ -95,8 +95,7 @@ async function withMockBluetooth(requestDevice, run) {
 	}
 }
 
-function createMockDevice() {
-	const writeChar = { properties: { writeWithoutResponse: true, write: true } };
+function createMockDevice(writeChar = { properties: { writeWithoutResponse: true, write: true } }) {
 	const service = {
 		getCharacteristic: async (uuid) => {
 			assert.equal(uuid, '0000ff02-0000-1000-8000-00805f9b34fb');
@@ -136,11 +135,32 @@ test('BleTransport: requestDevice nutzt vollstaendige UUID-Strings', async () =>
 		const transport = new BleTransport();
 		await transport.connect();
 		assert.equal(transport.isConnected(), true);
+		assert.equal(transport.useWriteWithResponse, false);
 	});
 
 	assert.deepEqual(request, {
 		filters: [{ namePrefix: 'M200' }, { namePrefix: 'M250' }, { namePrefix: 'Phomemo' }],
 		optionalServices: EXPECTED_SERVICE_UUIDS,
+	});
+});
+
+test('BleTransport: Bei fehlenden Properties wird writeValue als WebBLE-Fallback genutzt', async () => {
+	let writeMethod = null;
+	const writeChar = {
+		writeValue: async () => {
+			writeMethod = 'writeValue';
+		},
+		writeValueWithoutResponse: async () => {
+			writeMethod = 'writeValueWithoutResponse';
+		},
+	};
+	const device = createMockDevice(writeChar);
+	await withMockBluetooth(async () => device, async () => {
+		const transport = new BleTransport();
+		await transport.connect({ showAllDevices: true });
+		assert.equal(transport.useWriteWithResponse, true);
+		await transport.send(new Uint8Array([0x01]));
+		assert.equal(writeMethod, 'writeValue');
 	});
 });
 
