@@ -111,3 +111,13 @@ test('UI: Startdialog mit App-Titel und Logos ohne gelbe Hintergrundflächen', (
 	}
 	assert.doesNotMatch(svgIcon, /<rect[^>]+fill="#F7F7F5"/);
 });
+
+test('UI: Etikettendetails liegen nicht mehr im Editor, sondern im Startdialog', () => {
+	const editor = html.split('<section class="app-view" data-view="editor"')[1].split('<section class="app-view" data-view="print"')[0];
+	const dialog = html.split('<dialog id="startDialog"')[1].split('</dialog>')[0];
+	for (const id of ['labelName', 'presetSelect', 'labelWidth', 'labelHeight']) {
+		assert.doesNotMatch(editor, new RegExp(`id="${id}"`));
+		assert.match(dialog, new RegExp(`id="${id}"`));
+	}
+	assert.match(dialog, /<summary>Aktuelles Etikett bearbeiten<\/summary>/);
+});

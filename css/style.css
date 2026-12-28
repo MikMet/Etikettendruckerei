@@ -227,13 +227,12 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 /* Editor */
 .editor-grid {
 	display: grid;
-	grid-template-columns: 260px minmax(0, 1fr) 300px;
-	grid-template-areas: "settings canvas properties";
+	grid-template-columns: minmax(0, 1fr) 320px;
+	grid-template-areas: "canvas properties";
 	align-items: start;
 	gap: 1rem;
 }
 .canvas-card { grid-area: canvas; }
-.settings-card { grid-area: settings; }
 .properties-card { grid-area: properties; }
 .add-toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin-bottom: 1rem; }
 .tool-button {
@@ -434,10 +433,15 @@ body.dialog-open { overflow: hidden; }
 .start-template-item small { display: block; margin-top: .2rem; color: var(--muted); font-size: .67rem; font-weight: 500; }
 .start-template-empty { margin: 0; padding: 1rem; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--muted); font-size: .76rem; line-height: 1.45; text-align: center; }
 .start-resume { margin-top: 1rem; }
+.start-current { margin-top: 1rem; padding: 0 1rem; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-subtle); }
+.start-current summary { min-height: 48px; padding: .8rem 0; cursor: pointer; font-size: .84rem; font-weight: 700; }
+.start-current[open] summary { margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.start-current-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; padding-bottom: 1rem; }
+.start-current-fields .field-row, .start-current-fields .field-hint { grid-column: 1 / -1; }
 
 /* Responsive Layouts */
 @media (max-width: 1200px) and (min-width: 901px) {
-	.editor-grid { grid-template-columns: 260px minmax(0, 1fr); grid-template-areas: "settings canvas" "properties properties"; }
+	.editor-grid { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "canvas properties"; }
 }
 @media (max-width: 1100px) {
 	.print-layout { grid-template-columns: 1fr; }
@@ -445,7 +449,7 @@ body.dialog-open { overflow: hidden; }
 }
 @media (max-width: 1050px) and (min-width: 901px) {
 	.app-body { grid-template-columns: 200px minmax(0, 1fr); }
-	.editor-grid { grid-template-columns: 1fr; grid-template-areas: "canvas" "settings" "properties"; }
+	.editor-grid { grid-template-columns: 1fr; grid-template-areas: "canvas" "properties"; }
 }
 @media (max-width: 900px) {
 	body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -453,7 +457,7 @@ body.dialog-open { overflow: hidden; }
 	.app-body { display: block; }
 	.sidebar { display: none; }
 	.main-content { padding: 1.25rem 1rem 2rem; }
-	.editor-grid { grid-template-columns: 1fr; grid-template-areas: "canvas" "settings" "properties"; }
+	.editor-grid { grid-template-columns: 1fr; grid-template-areas: "canvas" "properties"; }
 	.print-layout, .templates-layout { grid-template-columns: 1fr; }
 	.bottom-nav {
 		position: fixed;
@@ -514,6 +518,7 @@ body.dialog-open { overflow: hidden; }
 	.start-dialog-header h2 { font-size: 1.25rem; }
 	.start-dialog-grid { grid-template-columns: 1fr; }
 	.start-template-list { max-height: 260px; }
+	.start-current-fields { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
 	html { scroll-behavior: auto; }

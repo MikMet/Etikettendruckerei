@@ -104,17 +104,6 @@
 							</div>
 						</section>
 
-						<aside class="card settings-card">
-							<div class="card-heading"><div><h2>Etikett</h2><p>Name und Format festlegen</p></div></div>
-							<div class="field"><label for="labelName">Name</label><input id="labelName" type="text" autocomplete="off"></div>
-							<div class="field"><label for="presetSelect">Format</label><select id="presetSelect"></select></div>
-							<div class="field-row">
-								<div class="field"><label for="labelWidth">Breite (mm)</label><input id="labelWidth" type="number" min="10" max="75" step="1"></div>
-								<div class="field"><label for="labelHeight">Höhe (mm)</label><input id="labelHeight" type="number" min="5" max="1000" step="1"></div>
-							</div>
-							<p class="field-hint">Maximale Druckbreite: 75 mm. Das Etikett wird zentriert ausgegeben.</p>
-						</aside>
-
 						<aside class="card properties-card">
 							<div class="card-heading"><div><h2>Eigenschaften</h2><p>Ausgewähltes Element bearbeiten</p></div></div>
 							<div id="elementProps" class="element-props"><p class="empty-state">Wähle ein Element in der Vorschau aus.</p></div>
@@ -215,6 +204,18 @@
 					<div id="startTemplateList" class="start-template-list"></div>
 				</section>
 			</div>
+			<details class="start-current">
+				<summary>Aktuelles Etikett bearbeiten</summary>
+				<div class="start-current-fields">
+					<div class="field"><label for="labelName">Name</label><input id="labelName" type="text" autocomplete="off"></div>
+					<div class="field"><label for="presetSelect">Format</label><select id="presetSelect"></select></div>
+					<div class="field-row">
+						<div class="field"><label for="labelWidth">Breite (mm)</label><input id="labelWidth" type="number" min="10" max="75" step="1"></div>
+						<div class="field"><label for="labelHeight">Höhe (mm)</label><input id="labelHeight" type="number" min="5" max="1000" step="1"></div>
+					</div>
+					<p class="field-hint">Maximale Druckbreite: 75 mm. Das Etikett wird zentriert ausgegeben.</p>
+				</div>
+			</details>
 			<button id="resumeLabelBtn" class="button button--secondary button--full start-resume" type="button" hidden>Zuletzt bearbeitetes Etikett fortsetzen</button>
 		</div>
 	</dialog>
