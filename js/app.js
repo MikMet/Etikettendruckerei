@@ -1,16 +1,19 @@
 import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement } from './label.js';
 import { renderLabel, labelToRaster, fitTextElement, fitTextElements } from './render.js';
 import { elementCenter, elementCorners, handleAt, handlePositions, hitTestElement, normalizeDegrees } from './geometry.js';
-import { BleTransport, buildM200Job, sendJob, describeError, isIOSPlatform, M200 } from './printer.js';
+import { BleTransport, buildM200Job, sendJob, describeError, isIOSPlatform } from './printer.js';
+import { PRINTER_MODELS, getPrinterModel } from './printers.js';
 import * as storage from './storage.js';
 import { createStatusLog, initUI, showView } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
+const initialPrinterId = storage.loadSelectedPrinterId();
 
 const state = {
 	label: storage.loadCurrent() ?? createLabel(),
 	selectedId: null,
-	settings: storage.loadSettings(),
+	selectedPrinterId: initialPrinterId,
+	settings: storage.loadPrinterSettings(initialPrinterId),
 	transport: new BleTransport(),
 	scale: 4,
 	printing: false,
@@ -34,7 +37,8 @@ function touch() {
 
 function refreshLabelInfo() {
 	const { widthMm, heightMm, elements } = state.label;
-	$('labelInfo').textContent = `${widthMm} × ${heightMm} mm · ${elements.length} Element(e) · Druckkopf max. 75 mm breit`;
+	const model = getPrinterModel(state.selectedPrinterId);
+	$('labelInfo').textContent = `${widthMm} × ${heightMm} mm · ${elements.length} Element(e) · ${model.name}: max. ${model.maxWidthMm} mm breit`;
 }
 
 function drawSelection(canvas, element) {
@@ -371,6 +375,92 @@ function initPointerEvents() {
 
 // ---------- Drucker ----------
 
+function constrainLabelToPrinter(model) {
+	if (state.label.widthMm <= model.maxWidthMm) return;
+	state.label.widthMm = model.maxWidthMm;
+	syncLabelFields();
+	touch();
+}
+
+function refreshPrinterModel() {
+	const model = getPrinterModel(state.selectedPrinterId);
+	document.querySelectorAll('[data-printer-model]').forEach((element) => {
+		element.textContent = model.name;
+	});
+	for (const id of ['newLabelWidth', 'labelWidth']) $(id).max = model.maxWidthMm;
+	$('labelWidthHint').textContent = `Maximale Druckbreite: ${model.maxWidthMm} mm. Das Etikett wird zentriert ausgegeben.`;
+	document.querySelectorAll('input[name="printer-model"]').forEach((input) => {
+		input.checked = input.value === model.id;
+	});
+	refreshLabelInfo();
+}
+
+function selectPrinter(modelId) {
+	const model = getPrinterModel(modelId);
+	if (model.id === state.selectedPrinterId) return;
+	if (state.printing) {
+		setLog('Druckerwechsel ist während eines Druckauftrags nicht möglich.', true);
+		refreshPrinterModel();
+		return;
+	}
+	state.transport.disconnect();
+	state.selectedPrinterId = model.id;
+	constrainLabelToPrinter(model);
+	storage.saveSelectedPrinterId(model.id);
+	state.settings = storage.loadPrinterSettings(model.id);
+	syncSettingsFields();
+	refreshPrinterModel();
+	refreshPrinterStatus();
+	setLog(`${model.name} ausgewählt. Die Druckeinstellungen werden je Modell gespeichert.`);
+}
+
+function initPrinterOptions() {
+	const container = $('printerModelOptions');
+	for (const model of PRINTER_MODELS) {
+		const label = document.createElement('label');
+		label.className = 'printer-model-option';
+		const input = document.createElement('input');
+		input.type = 'radio';
+		input.name = 'printer-model';
+		input.value = model.id;
+		input.checked = model.id === state.selectedPrinterId;
+		input.addEventListener('change', () => selectPrinter(model.id));
+		const copy = document.createElement('span');
+		const name = document.createElement('strong');
+		name.textContent = model.name;
+		const meta = document.createElement('small');
+		meta.textContent = `Druckbreite bis ${model.maxWidthMm} mm`;
+		copy.append(name, meta);
+		label.append(input, copy);
+		container.appendChild(label);
+	}
+}
+
+function initMainMenu() {
+	const button = $('mainMenuBtn');
+	const menu = $('mainMenu');
+	const wrapper = document.querySelector('.main-menu-wrapper');
+	const setOpen = (open) => {
+		menu.hidden = !open;
+		button.setAttribute('aria-expanded', String(open));
+		button.setAttribute('aria-label', open ? 'Hauptmenü schließen' : 'Hauptmenü öffnen');
+	};
+	button.addEventListener('click', () => setOpen(menu.hidden));
+	menu.querySelectorAll('[data-view-target]').forEach((item) => {
+		item.addEventListener('click', () => setOpen(false));
+	});
+	document.addEventListener('click', (event) => {
+		if (!menu.hidden && !wrapper.contains(event.target)) setOpen(false);
+	});
+	document.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && !menu.hidden) {
+			setOpen(false);
+			button.focus();
+		}
+	});
+	window.addEventListener('app:viewchange', () => setOpen(false));
+}
+
 function refreshPrinterStatus() {
 	const connected = state.transport.isConnected();
 	const stateName = connected ? 'connected' : 'disconnected';
@@ -393,8 +483,9 @@ async function onConnectClick() {
 	}
 	try {
 		setLog('Suche Drucker …');
+		const model = getPrinterModel(state.selectedPrinterId);
 		const showAllDevices = state.settings.showAllDevices || isIOSPlatform();
-		await state.transport.connect({ showAllDevices });
+		await state.transport.connect({ showAllDevices, namePrefixes: model.bluetoothNamePrefixes });
 		setLog(`Verbunden mit ${state.transport.getDeviceName()}.`);
 	} catch (error) {
 		setLog(`Verbindung fehlgeschlagen: ${describeError(error)}`, true);
@@ -402,16 +493,22 @@ async function onConnectClick() {
 	refreshPrinterStatus();
 }
 
+function buildPrinterJob(model, raster, options) {
+	if (model.jobType === 'm200') return buildM200Job(raster, options);
+	throw new Error(`Druckprotokoll für ${model.name} ist nicht implementiert`);
+}
+
 async function onPrintClick() {
 	if (state.printing || !state.transport.isConnected()) return;
 	state.printing = true;
 	refreshPrinterStatus();
 	try {
+		const model = getPrinterModel(state.selectedPrinterId);
 		const copies = Math.max(1, Math.min(20, state.settings.copies));
-		const feedDots = state.settings.feedEnabled ? state.settings.feedMm * M200.dotsPerMm : 0;
+		const feedDots = state.settings.feedEnabled ? state.settings.feedMm * model.dotsPerMm : 0;
 		setLog('Erzeuge Druckdaten …');
-		const raster = await labelToRaster(state.label);
-		const job = buildM200Job(raster, { density: state.settings.density, feedDots });
+		const raster = await labelToRaster(state.label, model);
+		const job = buildPrinterJob(model, raster, { density: state.settings.density, feedDots });
 		for (let copy = 1; copy <= copies; copy++) {
 			await sendJob(state.transport, job, (percent) => {
 				setLog(`Drucke Exemplar ${copy}/${copies} … ${percent} %`);
@@ -437,7 +534,6 @@ function loadTemplate(template) {
 	refreshElementProps();
 	setLog(`Vorlage „${template.name}“ geladen.`);
 	showView('editor');
-	closeStartDialog();
 }
 
 function refreshTemplateList() {
@@ -505,7 +601,7 @@ async function importLabel(file) {
 	}
 }
 
-// ---------- Startdialog ----------
+// ---------- Etikettenauswahl ----------
 
 function refreshStartTemplateList() {
 	const list = $('startTemplateList');
@@ -543,25 +639,7 @@ function resetNewLabelForm() {
 	$('newLabelHeight').value = 30;
 }
 
-function openStartDialog() {
-	refreshStartTemplateList();
-	resetNewLabelForm();
-	$('resumeLabelBtn').hidden = !storage.loadCurrent();
-	const dialog = $('startDialog');
-	if (dialog.open) return;
-	document.body.classList.add('dialog-open');
-	if (typeof dialog.showModal === 'function') dialog.showModal();
-	else dialog.setAttribute('open', '');
-}
-
-function closeStartDialog() {
-	const dialog = $('startDialog');
-	if (dialog.open && typeof dialog.close === 'function') dialog.close();
-	else dialog.removeAttribute('open');
-	document.body.classList.remove('dialog-open');
-}
-
-function initStartDialog() {
+function initStartView() {
 	for (const preset of LABEL_PRESETS) {
 		const option = document.createElement('option');
 		option.value = preset.id;
@@ -586,7 +664,8 @@ function initStartDialog() {
 
 	$('newLabelForm').addEventListener('submit', (event) => {
 		event.preventDefault();
-		const width = Math.max(10, Math.min(75, Number($('newLabelWidth').value) || 50));
+		const model = getPrinterModel(state.selectedPrinterId);
+		const width = Math.max(10, Math.min(model.maxWidthMm, Number($('newLabelWidth').value) || 50));
 		const height = Math.max(5, Math.min(1000, Number($('newLabelHeight').value) || 30));
 		state.label = createLabel(width, height);
 		state.label.name = $('newLabelName').value.trim() || 'Etikett';
@@ -594,22 +673,11 @@ function initStartDialog() {
 		syncLabelFields();
 		touch();
 		refreshElementProps();
-		closeStartDialog();
 		showView('editor');
 		setLog(`Etikett „${state.label.name}“ erstellt.`);
 	});
-	$('resumeLabelBtn').addEventListener('click', () => {
-		closeStartDialog();
-		showView('editor');
-	});
-	$('brandHome').addEventListener('click', openStartDialog);
-	$('startDialog').addEventListener('close', () => document.body.classList.remove('dialog-open'));
-	$('startDialog').addEventListener('cancel', (event) => {
-		if (!storage.loadCurrent()) event.preventDefault();
-	});
-
-	const initialView = window.location.hash.slice(1);
-	if (initialView !== 'print' && initialView !== 'templates') openStartDialog();
+	$('resumeLabelBtn').addEventListener('click', () => showView('editor'));
+	$('brandHome').addEventListener('click', () => showView('start'));
 }
 
 // ---------- Etiketten-Felder & Einstellungen ----------
@@ -623,6 +691,11 @@ function syncLabelFields() {
 }
 
 function syncSettingsFields() {
+	const model = getPrinterModel(state.selectedPrinterId);
+	$('density').min = model.minDensity;
+	$('density').max = model.maxDensity;
+	document.querySelector('.range-labels span:first-child').textContent = `${model.minDensity} · heller`;
+	document.querySelector('.range-labels span:last-child').textContent = `${model.maxDensity} · dunkler`;
 	$('density').value = state.settings.density;
 	$('densityValue').textContent = state.settings.density;
 	$('feedEnabled').checked = state.settings.feedEnabled;
@@ -644,7 +717,8 @@ function initFields() {
 	$('presetSelect').addEventListener('change', () => {
 		const preset = LABEL_PRESETS.find((p) => p.id === $('presetSelect').value);
 		if (preset && preset.widthMm) {
-			state.label.widthMm = Math.min(preset.widthMm, 75);
+			const model = getPrinterModel(state.selectedPrinterId);
+			state.label.widthMm = Math.min(preset.widthMm, model.maxWidthMm);
 			state.label.heightMm = preset.heightMm;
 			syncLabelFields();
 			touch();
@@ -655,7 +729,8 @@ function initFields() {
 		storage.saveCurrent(state.label);
 	});
 	$('labelWidth').addEventListener('change', () => {
-		state.label.widthMm = Math.max(10, Math.min(75, Number($('labelWidth').value) || 50));
+		const model = getPrinterModel(state.selectedPrinterId);
+		state.label.widthMm = Math.max(10, Math.min(model.maxWidthMm, Number($('labelWidth').value) || 50));
 		syncLabelFields();
 		touch();
 	});
@@ -668,7 +743,7 @@ function initFields() {
 	$('density').addEventListener('input', () => {
 		state.settings.density = Number($('density').value);
 		$('densityValue').textContent = state.settings.density;
-		storage.saveSettings(state.settings);
+		storage.savePrinterSettings(state.selectedPrinterId, state.settings);
 	});
 	for (const [id, key, transform] of [
 		['feedEnabled', 'feedEnabled', (v) => v],
@@ -678,7 +753,7 @@ function initFields() {
 	]) {
 		$(id).addEventListener('change', (event) => {
 			state.settings[key] = transform(event.target.type === 'checkbox' ? event.target.checked : event.target.value);
-			storage.saveSettings(state.settings);
+			storage.savePrinterSettings(state.selectedPrinterId, state.settings);
 		});
 	}
 }
@@ -753,12 +828,16 @@ async function main() {
 	initElementButtons();
 	initTemplateButtons();
 	initPointerEvents();
+	initPrinterOptions();
+	initMainMenu();
+	initStartView();
 	syncLabelFields();
+	constrainLabelToPrinter(getPrinterModel(state.selectedPrinterId));
 	syncSettingsFields();
 	refreshTemplateList();
 	refreshElementProps();
+	refreshPrinterModel();
 	refreshPrinterStatus();
-	initStartDialog();
 	await touch();
 
 	$('connectBtn').addEventListener('click', onConnectClick);
@@ -767,6 +846,10 @@ async function main() {
 	window.addEventListener('resize', refreshPreview);
 	window.addEventListener('app:viewchange', (event) => {
 		if (event.detail.view === 'editor') refreshPreview();
+		if (event.detail.view === 'start') {
+			refreshStartTemplateList();
+			resetNewLabelForm();
+		}
 	});
 	initUI();
 

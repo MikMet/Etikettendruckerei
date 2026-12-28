@@ -1,3 +1,5 @@
+import { getPrinterModel } from './printers.js';
+
 // Druckansteuerung Phomemo M200 (M200-Familie) ueber Web Bluetooth.
 //
 // Protokoll-Referenzen (reverse engineered, siehe THIRD_PARTY_LICENSES.txt):
@@ -12,13 +14,7 @@
 //   GS v 0 ...                 Rasterbild (1 Bit/Punkt, 1 = schwarz)
 //   optional ESC J n           Vorschub in Punkten
 
-export const M200 = {
-	widthBytes: 76, // 608 Punkte = 76 mm Druckkopf
-	dotsPerMm: 8,
-	minDensity: 1,
-	maxDensity: 8,
-	defaultDensity: 6,
-};
+export const M200 = getPrinterModel('phomemo-m200');
 
 const HEAT_TIMES = [40, 60, 80, 100, 120, 140, 160, 200];
 
@@ -149,7 +145,7 @@ export class BleTransport {
 		return this.device?.name ?? '';
 	}
 
-	async connect({ showAllDevices = false } = {}) {
+	async connect({ showAllDevices = false, namePrefixes = ['M200', 'M250', 'Phomemo'] } = {}) {
 		if (!BleTransport.isAvailable()) {
 			throw new Error('Web Bluetooth wird von diesem Browser nicht unterstützt. Bitte Chrome oder Edge verwenden.');
 		}
@@ -158,7 +154,7 @@ export class BleTransport {
 		const options = showAllDevices
 			? { acceptAllDevices: true, optionalServices: SERVICE_UUIDS }
 			: {
-					filters: [{ namePrefix: 'M200' }, { namePrefix: 'M250' }, { namePrefix: 'Phomemo' }],
+					filters: namePrefixes.map((namePrefix) => ({ namePrefix })),
 					optionalServices: SERVICE_UUIDS,
 				};
 		this.device = await navigator.bluetooth.requestDevice(options);

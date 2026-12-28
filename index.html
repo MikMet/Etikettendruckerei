@@ -28,17 +28,23 @@
 		<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 7 5-5 5 5"/><path d="M5 20h14"/></symbol>
 		<symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
 		<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+		<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+		<symbol id="i-label" viewBox="0 0 24 24"><path d="M20 13 13 20l-9-9V4h7l9 9Z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
 	</svg>
 
 	<div class="app-shell">
 		<header class="app-header">
-			<button id="brandHome" class="brand" type="button" aria-label="Startdialog öffnen">
+			<button id="brandHome" class="brand" type="button" aria-label="Zur Etikettenauswahl">
 				<span class="brand-mark"><img src="icons/logo.png" alt="" width="512" height="366"></span>
 				<span class="brand-copy">
 					<strong>Etikettendruckerei</strong>
 					<span>Gestalten. Drucken. Fertig.</span>
 				</span>
 			</button>
+			<div class="header-printer" aria-label="Ausgewähltes Druckermodell">
+				<span>Drucker</span>
+				<strong id="printerModelName" data-printer-model>Phomemo M200</strong>
+			</div>
 			<div class="header-actions">
 				<span id="printerStatus" class="connection-status" data-state="disconnected" role="status">
 					<span class="status-dot" aria-hidden="true"></span>
@@ -48,6 +54,27 @@
 					<svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg>
 					<span data-connect-label>Drucker verbinden</span>
 				</button>
+				<div class="main-menu-wrapper">
+					<button id="mainMenuBtn" class="menu-button" type="button" aria-label="Hauptmenü öffnen" aria-expanded="false" aria-controls="mainMenu">
+						<svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+					</button>
+					<div id="mainMenu" class="main-menu" hidden>
+						<nav class="main-menu-nav" aria-label="Hauptmenü">
+							<button type="button" data-view-target="start"><svg class="icon" aria-hidden="true"><use href="#i-label"/></svg><span>Etikettenauswahl</span></button>
+							<button type="button" data-view-target="editor"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>Editor</span></button>
+							<button type="button" data-view-target="print"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg><span>Druckdialog</span></button>
+							<button type="button" data-view-target="templates"><svg class="icon" aria-hidden="true"><use href="#i-templates"/></svg><span>Vorlagen</span></button>
+						</nav>
+						<details id="printerSubmenu" class="printer-submenu">
+							<summary><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg><span>Drucker</span><strong id="menuPrinterModelName" data-printer-model>Phomemo M200</strong></summary>
+							<div class="printer-submenu-content">
+								<p class="menu-label">Druckermodell</p>
+								<div id="printerModelOptions" class="printer-model-options"></div>
+								<button class="menu-settings-link" type="button" data-view-target="print">Druckeinstellungen öffnen</button>
+							</div>
+						</details>
+					</div>
+				</div>
 			</div>
 		</header>
 
@@ -57,7 +84,10 @@
 			<aside class="sidebar">
 				<nav class="side-nav" aria-label="Hauptnavigation">
 					<p class="nav-label">Werkbereich</p>
-					<button class="nav-item is-active" type="button" data-view-target="editor" aria-current="page">
+					<button class="nav-item is-active" type="button" data-view-target="start" aria-current="page">
+						<svg class="icon" aria-hidden="true"><use href="#i-label"/></svg><span>Etikettenauswahl</span>
+					</button>
+					<button class="nav-item" type="button" data-view-target="editor">
 						<svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>Gestalten</span>
 					</button>
 					<button class="nav-item" type="button" data-view-target="print">
@@ -75,14 +105,61 @@
 			</aside>
 
 			<main id="mainContent" class="main-content" tabindex="-1">
-				<section class="app-view" data-view="editor" aria-labelledby="editorTitle">
+				<section class="app-view start-view" data-view="start" aria-labelledby="startViewTitle">
+					<div class="start-panel">
+						<header class="start-panel-header">
+							<img src="icons/logo.png" alt="" width="512" height="366">
+							<div>
+								<p class="eyebrow">Schritt 1 von 3</p>
+								<h1 id="startViewTitle">Etikettenauswahl</h1>
+								<p id="startViewDescription">Erstelle ein neues Etikett, öffne eine Vorlage oder bearbeite den letzten Stand.</p>
+							</div>
+						</header>
+						<div class="start-panel-grid">
+							<section class="start-option" aria-labelledby="newLabelTitle">
+								<h2 id="newLabelTitle">Neues Etikett</h2>
+								<form id="newLabelForm">
+									<div class="field"><label for="newLabelName">Name</label><input id="newLabelName" type="text" value="Etikett" autocomplete="off" required></div>
+									<div class="field"><label for="newLabelPreset">Format</label><select id="newLabelPreset"></select></div>
+									<div class="field-row">
+										<div class="field"><label for="newLabelWidth">Breite (mm)</label><input id="newLabelWidth" type="number" min="10" max="75" step="1" value="50" required></div>
+										<div class="field"><label for="newLabelHeight">Höhe (mm)</label><input id="newLabelHeight" type="number" min="5" max="1000" step="1" value="30" required></div>
+									</div>
+									<button class="button button--accent button--full" type="submit">Etikett erstellen und gestalten</button>
+								</form>
+							</section>
+							<section class="start-option" aria-labelledby="openTemplateTitle">
+								<h2 id="openTemplateTitle">Vorlage öffnen</h2>
+								<div id="startTemplateList" class="start-template-list"></div>
+							</section>
+						</div>
+						<details class="start-current">
+							<summary>Aktuelles Etikett bearbeiten</summary>
+							<div class="start-current-fields">
+								<div class="field"><label for="labelName">Name</label><input id="labelName" type="text" autocomplete="off"></div>
+								<div class="field"><label for="presetSelect">Format</label><select id="presetSelect"></select></div>
+								<div class="field-row">
+									<div class="field"><label for="labelWidth">Breite (mm)</label><input id="labelWidth" type="number" min="10" max="75" step="1"></div>
+									<div class="field"><label for="labelHeight">Höhe (mm)</label><input id="labelHeight" type="number" min="5" max="1000" step="1"></div>
+								</div>
+								<p id="labelWidthHint" class="field-hint">Maximale Druckbreite: 75 mm. Das Etikett wird zentriert ausgegeben.</p>
+							</div>
+						</details>
+						<button id="resumeLabelBtn" class="button button--secondary button--full start-resume" type="button">Mit aktuellem Etikett zum Editor</button>
+					</div>
+				</section>
+
+				<section class="app-view" data-view="editor" aria-labelledby="editorTitle" hidden>
 					<header class="view-header">
 						<div>
-							<p class="eyebrow">Arbeitsbereich</p>
+							<p class="eyebrow">Schritt 2 von 3</p>
 							<h1 id="editorTitle">Etikett gestalten</h1>
 							<p>Elemente hinzufügen, positionieren und direkt auf dem Etikett bearbeiten.</p>
 						</div>
-						<span class="view-badge">Lokal gespeichert</span>
+						<div class="view-header-actions">
+							<span class="view-badge">Lokal gespeichert</span>
+							<button class="button button--accent" type="button" data-view-target="print">Weiter zum Druckdialog</button>
+						</div>
 					</header>
 
 					<div class="editor-grid">
@@ -113,12 +190,13 @@
 
 				<section class="app-view" data-view="print" aria-labelledby="printTitle" hidden>
 					<header class="view-header">
-						<div><p class="eyebrow">Ausgabe</p><h1 id="printTitle">Drucken</h1><p>Verbinde den Phomemo M200 und sende dein Etikett direkt an den Drucker.</p></div>
+						<div><p class="eyebrow">Schritt 3 von 3</p><h1 id="printTitle">Druckdialog</h1><p>Verbinde den <span data-printer-model>Phomemo M200</span> und sende dein Etikett direkt an den Drucker.</p></div>
+						<button class="button button--secondary" type="button" data-view-target="editor">Zurück zum Editor</button>
 					</header>
 					<div class="print-layout">
 						<section class="card print-hero">
 							<div class="printer-visual"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg></div>
-							<div class="print-hero-copy"><p class="eyebrow">Phomemo M200</p><h2 id="printViewStatus" data-state="disconnected">Drucker nicht verbunden</h2><p>Nutze oben „Drucker verbinden“. Auf iOS wird Bluefy benötigt; am Computer Chrome oder Edge.</p></div>
+							<div class="print-hero-copy"><p class="eyebrow" data-printer-model>Phomemo M200</p><h2 id="printViewStatus" data-state="disconnected">Drucker nicht verbunden</h2><p>Nutze oben „Drucker verbinden“. Auf iOS wird Bluefy benötigt; am Computer Chrome oder Edge.</p></div>
 							<button id="printBtn" class="button button--accent button--large" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg><span>Etikett drucken</span></button>
 						</section>
 						<section class="card print-settings">
@@ -134,7 +212,7 @@
 							</div>
 							<label class="check-card" for="feedEnabled"><input id="feedEnabled" type="checkbox"><span><strong>Vorschub nach dem Druck</strong><small>Etikett nach dem Drucken weiter transportieren</small></span></label>
 							<div class="card-divider">
-								<label class="check-card" for="showAllDevices"><input id="showAllDevices" type="checkbox"><span><strong>Alle Bluetooth-Geräte anzeigen</strong><small>Hilfreich, wenn der M200 mit Namensfilter nicht erscheint</small></span></label>
+								<label class="check-card" for="showAllDevices"><input id="showAllDevices" type="checkbox"><span><strong>Alle Bluetooth-Geräte anzeigen</strong><small>Hilfreich, wenn das ausgewählte Modell mit Namensfilter nicht erscheint</small></span></label>
 								<p id="showAllDevicesHint" class="field-hint" hidden>Auf iOS ist diese Option automatisch aktiv.</p>
 							</div>
 						</section>
@@ -170,55 +248,12 @@
 		</div>
 
 		<nav class="bottom-nav" aria-label="Mobile Navigation">
-			<button class="bottom-nav-item is-active" type="button" data-view-target="editor" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>Gestalten</span></button>
+			<button class="bottom-nav-item is-active" type="button" data-view-target="start" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-label"/></svg><span>Etikett</span></button>
+			<button class="bottom-nav-item" type="button" data-view-target="editor"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>Gestalten</span></button>
 			<button class="bottom-nav-item" type="button" data-view-target="print"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg><span>Drucken</span></button>
 			<button class="bottom-nav-item" type="button" data-view-target="templates"><svg class="icon" aria-hidden="true"><use href="#i-templates"/></svg><span>Vorlagen</span></button>
 		</nav>
 	</div>
-
-	<dialog id="startDialog" class="start-dialog" aria-labelledby="startDialogTitle" aria-describedby="startDialogDescription">
-		<div class="start-dialog-inner">
-			<header class="start-dialog-header">
-				<img src="icons/logo.png" alt="" width="512" height="366">
-				<div>
-					<p class="eyebrow">Willkommen bei</p>
-					<h2 id="startDialogTitle">Etikettendruckerei</h2>
-					<p id="startDialogDescription">Was möchtest du tun? Wähle ein neues Format oder öffne eine gespeicherte Vorlage.</p>
-				</div>
-			</header>
-			<div class="start-dialog-grid">
-				<section class="start-option" aria-labelledby="newLabelTitle">
-					<h3 id="newLabelTitle">Neues Etikett</h3>
-					<form id="newLabelForm">
-						<div class="field"><label for="newLabelName">Name</label><input id="newLabelName" type="text" value="Etikett" autocomplete="off" required></div>
-						<div class="field"><label for="newLabelPreset">Format</label><select id="newLabelPreset"></select></div>
-						<div class="field-row">
-							<div class="field"><label for="newLabelWidth">Breite (mm)</label><input id="newLabelWidth" type="number" min="10" max="75" step="1" value="50" required></div>
-							<div class="field"><label for="newLabelHeight">Höhe (mm)</label><input id="newLabelHeight" type="number" min="5" max="1000" step="1" value="30" required></div>
-						</div>
-						<button class="button button--accent button--full" type="submit">Etikett erstellen</button>
-					</form>
-				</section>
-				<section class="start-option" aria-labelledby="openTemplateTitle">
-					<h3 id="openTemplateTitle">Vorlage öffnen</h3>
-					<div id="startTemplateList" class="start-template-list"></div>
-				</section>
-			</div>
-			<details class="start-current">
-				<summary>Aktuelles Etikett bearbeiten</summary>
-				<div class="start-current-fields">
-					<div class="field"><label for="labelName">Name</label><input id="labelName" type="text" autocomplete="off"></div>
-					<div class="field"><label for="presetSelect">Format</label><select id="presetSelect"></select></div>
-					<div class="field-row">
-						<div class="field"><label for="labelWidth">Breite (mm)</label><input id="labelWidth" type="number" min="10" max="75" step="1"></div>
-						<div class="field"><label for="labelHeight">Höhe (mm)</label><input id="labelHeight" type="number" min="5" max="1000" step="1"></div>
-					</div>
-					<p class="field-hint">Maximale Druckbreite: 75 mm. Das Etikett wird zentriert ausgegeben.</p>
-				</div>
-			</details>
-			<button id="resumeLabelBtn" class="button button--secondary button--full start-resume" type="button" hidden>Zuletzt bearbeitetes Etikett fortsetzen</button>
-		</div>
-	</dialog>
 
 	<script src="js/vendor/qrcode.js"></script>
 	<script src="js/vendor/JsBarcode.all.min.js"></script>
