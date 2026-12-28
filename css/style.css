@@ -410,6 +410,11 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 	font-weight: 650;
 }
 .element-props .hint { color: var(--muted); font-size: .72rem; line-height: 1.45; }
+.text-format-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+.text-format-actions .button { width: 100%; }
+.element-props .text-format-button[aria-pressed="true"] { border-color: #A79D00; background: var(--accent-soft); color: var(--text); }
+.element-props .text-format-bold { font-weight: 750; }
+.element-props .text-format-italic { font-style: italic; }
 
 /* Druckbereich */
 .print-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(320px, .95fr); align-items: start; gap: 1rem; }

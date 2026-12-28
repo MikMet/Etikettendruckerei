@@ -20,7 +20,7 @@ Browser (localStorage) auf dem eigenen Gerät.
 - Statusmeldungen wie „Verbunden mit …“ blenden sich nach vier Sekunden automatisch aus
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
-- Textrahmen passen sich live an Text und Schriftgröße an
+- Textrahmen passen sich live an Text und Schriftgröße an; Fett und Kursiv gelten wahlweise für den gesamten Text oder markierte Abschnitte
 - Elemente per Maus oder Touch verschieben, an Eck-Griffen skalieren und am runden Griff drehen
 - Texte durch kurzes Antippen bearbeiten; Position, Größe und Drehung sind auch numerisch einstellbar
 - **Vorlagen-Browser** mit Suche und kompakten Karten aus Etiketten-Miniatur und Name;
@@ -52,8 +52,8 @@ Browser (localStorage) auf dem eigenen Gerät.
 ### Etiketten auswählen
 
 1. Unter **„Neues Etikett“** zuerst den Hersteller und danach die Etikette auswählen.
-2. Breite, Höhe und Form werden aus dem Format übernommen. Bei **„Benutzerdefiniert“**
-   lassen sich eigene Maße eingeben.
+2. Breite, Höhe und Form werden aus dem Format übernommen; die separaten Maßfelder sind
+   dabei ausgeblendet. Bei **„Benutzerdefiniert“** lassen sich eigene Maße eingeben.
 3. Den **Abstand zwischen Etiketten** an die verwendete Rolle anpassen. Die voreingestellten
    **2 mm sind ein editierbarer Startwert und keine einheitliche Herstellerangabe**: Phomemo
    veröffentlicht die Formate, aber keine verlässlichen Abstandswerte für alle Rollen.

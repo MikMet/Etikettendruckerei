@@ -1,4 +1,14 @@
-import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement, normalizeGapMm } from './label.js';
+import {
+	LABEL_PRESETS,
+	BARCODE_FORMATS,
+	createLabel,
+	createElement,
+	clampElement,
+	normalizeGapMm,
+	updateTextContent,
+	isTextFormatActive,
+	toggleTextFormat,
+} from './label.js';
 import {
 	CUSTOM_LABEL_MANUFACTURER_ID,
 	DEFAULT_LABEL_FORMAT_ID,
@@ -186,14 +196,57 @@ function refreshElementProps() {
 		geometry.appendChild(numberField('Höhe (mm)', el.h, update((v) => (el.h = v)), { min: 1, max: state.label.heightMm }));
 	}
 	geometry.appendChild(numberField('Drehung (°)', el.rotation ?? 0, update((v) => (el.rotation = normalizeDegrees(v))), { min: 0, max: 359, step: 1 }));
-	container.appendChild(geometry);
+	if (el.type !== 'text') container.appendChild(geometry);
 
 	const specific = document.createElement('fieldset');
 	specific.className = 'property-group';
 	if (el.type === 'text') {
-		specific.appendChild(textField('Inhalt', el.text, update((v) => (el.text = v), false), { textarea: true, live: true }));
+		const content = textField('Inhalt', el.text, update((v) => updateTextContent(el, v), false), { textarea: true, live: true });
+		specific.appendChild(content);
 		specific.appendChild(numberField('Schriftgröße (mm)', el.fontSizeMm, update((v) => (el.fontSizeMm = v)), { min: 1, max: 20, step: 0.5 }));
-		specific.appendChild(checkboxField('Fett', el.bold, update((v) => (el.bold = v))));
+		const textarea = content.querySelector('textarea');
+		const selection = () => ({
+			start: textarea.selectionStart ?? textarea.value.length,
+			end: textarea.selectionEnd ?? textarea.selectionStart ?? textarea.value.length,
+		});
+		const formatActions = document.createElement('div');
+		formatActions.className = 'text-format-actions';
+		const formatButtons = [];
+		const refreshFormatButtons = () => {
+			const { start, end } = selection();
+			for (const { button, property } of formatButtons) {
+				button.setAttribute('aria-pressed', String(isTextFormatActive(el, start, end, property)));
+			}
+		};
+		for (const [property, label] of [['bold', 'Fett'], ['italic', 'Kursiv']]) {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = `button button--secondary button--small text-format-button text-format-${property}`;
+			button.dataset.format = property;
+			button.textContent = label;
+			button.setAttribute('aria-pressed', 'false');
+			button.addEventListener('pointerdown', (event) => event.preventDefault());
+			button.addEventListener('click', () => {
+				const { start, end } = selection();
+				toggleTextFormat(el, start, end, property);
+				touch();
+				textarea.focus({ preventScroll: true });
+				textarea.setSelectionRange(start, end);
+				refreshFormatButtons();
+			});
+			formatButtons.push({ button, property });
+			formatActions.appendChild(button);
+		}
+		specific.appendChild(formatActions);
+		const formatHint = document.createElement('p');
+		formatHint.className = 'hint';
+		formatHint.textContent = 'Text markieren, um nur diesen Abschnitt zu formatieren. Ohne Markierung gilt die Schaltfläche für den gesamten Text.';
+		specific.appendChild(formatHint);
+		textarea.addEventListener('input', refreshFormatButtons);
+		textarea.addEventListener('select', refreshFormatButtons);
+		textarea.addEventListener('keyup', refreshFormatButtons);
+		textarea.addEventListener('mouseup', refreshFormatButtons);
+		refreshFormatButtons();
 		specific.appendChild(
 			selectField('Ausrichtung', el.align, [
 				{ id: 'left', name: 'Links' },
@@ -232,6 +285,7 @@ function refreshElementProps() {
 		specific.appendChild(replace);
 	}
 	container.appendChild(specific);
+	if (el.type === 'text') container.appendChild(geometry);
 
 	const remove = document.createElement('button');
 	remove.type = 'button';
@@ -1013,6 +1067,7 @@ export {
 	initPrinterOptions,
 	initStartView,
 	initTemplateButtons,
+	refreshElementProps,
 	refreshStartTemplateList,
 	refreshTemplateList,
 	state,

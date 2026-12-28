@@ -7,11 +7,12 @@ import {
 	initPrinterOptions,
 	initStartView,
 	initTemplateButtons,
+	refreshElementProps,
 	refreshStartTemplateList,
 	refreshTemplateList,
 	state,
 } from '../js/app.js';
-import { createLabel } from '../js/label.js';
+import { createElement as createLabelElement, createLabel, getTextRuns } from '../js/label.js';
 import { M200, buildM200Job } from '../js/printer.js';
 import { PRINTER_MODELS } from '../js/printers.js';
 import * as storage from '../js/storage.js';
@@ -149,6 +150,41 @@ function createTemplateBrowserDom() {
 		return element;
 	};
 	return { document, window };
+}
+
+function createTextPropsDom() {
+	const document = new FakeDocument();
+	const window = new FakeWindow();
+	for (const id of ['elementProps', 'preview', 'labelInfo']) document.register(id);
+	const calls = [];
+	const context = {
+		measureText(text) { return { width: String(text).length * 8 }; },
+		fillText(text, x, y) { calls.push({ text, x, y, font: this.font }); },
+		fillRect() {},
+		save() {},
+		restore() {},
+		beginPath() {},
+		rect() {},
+		clip() {},
+		translate() {},
+		rotate() {},
+		setLineDash() {},
+		moveTo() {},
+		lineTo() {},
+		closePath() {},
+		stroke() {},
+		fill() {},
+		arc() {},
+	};
+	const createElement = document.createElement.bind(document);
+	document.createElement = (tagName) => {
+		const element = createElement(tagName);
+		if (tagName === 'canvas') element.context = context;
+		return element;
+	};
+	document.getElementById('preview').context = context;
+	document.setQuery('.canvas-area', { clientWidth: 600 });
+	return { document, window, calls };
 }
 
 test('Hauptmenü: öffnet, schließt bei Navigation, Außenklick, Escape und Viewwechsel', () => {
@@ -308,6 +344,69 @@ test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow fun
 		assert.equal(state.label.manufacturerId, 'custom');
 		assert.equal(state.label.formatId, 'custom');
 		assert.equal(state.label.gapMm, 0);
+	} finally {
+		restore();
+	}
+});
+
+test('Textinspektor: Inhalt, Formatierung, Ausrichtung und Position in der gewünschten Reihenfolge', async () => {
+	const { document, window, calls } = createTextPropsDom();
+	const localStorage = createLocalStorage();
+	const restore = installGlobals({ document, window, localStorage });
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	try {
+		resetState();
+		const element = createLabelElement('text', state.label);
+		element.text = 'Hallo Welt';
+		state.label.elements = [element];
+		state.selectedId = element.id;
+		refreshElementProps();
+		const container = document.getElementById('elementProps');
+		assert.equal(container.children.length, 4);
+		const [, specific, geometry, remove] = container.children;
+		assert.ok(specific.children[0].querySelector('textarea'));
+		assert.equal(specific.children[1].querySelector('input').type, 'number');
+		assert.equal(specific.children[2].className, 'text-format-actions');
+		assert.ok(specific.children[4].querySelector('select'));
+		assert.equal(geometry.children[0].textContent, 'X (mm)');
+		assert.equal(geometry.children[1].textContent, 'Y (mm)');
+		assert.equal(geometry.children.at(-1).textContent, 'Drehung (°)');
+		assert.equal(remove.textContent, 'Element löschen');
+
+		const textarea = container.querySelector('textarea');
+		const bold = container.querySelectorAll('button').find((button) => button.dataset.format === 'bold');
+		const italic = container.querySelectorAll('button').find((button) => button.dataset.format === 'italic');
+		textarea.setSelectionRange(0, 5);
+		bold.dispatch('click');
+		await flush();
+		assert.equal(bold.getAttribute('aria-pressed'), 'true');
+		assert.equal(textarea.selectionStart, 0);
+		assert.equal(textarea.selectionEnd, 5);
+		textarea.setSelectionRange(6, 11);
+		italic.dispatch('click');
+		await flush();
+		assert.deepEqual(getTextRuns(element), [
+			{ text: 'Hallo', bold: true, italic: false },
+			{ text: ' ', bold: false, italic: false },
+			{ text: 'Welt', bold: false, italic: true },
+		]);
+		assert.equal(storage.loadCurrent().elements[0].textFormats.length, 2);
+
+		calls.length = 0;
+		textarea.value = 'Hallo liebe Welt';
+		textarea.setSelectionRange(6, 6);
+		textarea.dispatch('input');
+		await flush();
+		assert.equal(element.text, 'Hallo liebe Welt');
+		assert.deepEqual(getTextRuns(element), [
+			{ text: 'Hallo', bold: true, italic: false },
+			{ text: ' liebe ', bold: false, italic: false },
+			{ text: 'Welt', bold: false, italic: true },
+		]);
+		assert.deepEqual(calls.map((call) => call.text), ['Hallo', ' liebe ', 'Welt']);
+		assert.match(calls[0].font, /^bold /);
+		assert.match(calls[2].font, /^italic /);
+		assert.equal(storage.loadCurrent().elements[0].text, 'Hallo liebe Welt');
 	} finally {
 		restore();
 	}

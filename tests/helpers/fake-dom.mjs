@@ -33,6 +33,8 @@ export class FakeElement extends FakeEventTarget {
 		this.attributes = new Map();
 		this.hidden = false;
 		this.value = '';
+		this.selectionStart = 0;
+		this.selectionEnd = 0;
 		this.checked = false;
 		this.disabled = false;
 		this.textContent = '';
@@ -106,6 +108,13 @@ export class FakeElement extends FakeEventTarget {
 	focus() {
 		this.focused = true;
 	}
+
+	setSelectionRange(start, end) {
+		this.selectionStart = start;
+		this.selectionEnd = end;
+	}
+
+	scrollIntoView() {}
 
 	getContext() {
 		return this.context ?? null;
