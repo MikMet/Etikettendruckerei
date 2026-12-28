@@ -1,4 +1,14 @@
-import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement, normalizeGapMm } from './label.js';
+import {
+	LABEL_PRESETS,
+	BARCODE_FORMATS,
+	createLabel,
+	createElement,
+	clampElement,
+	normalizeGapMm,
+	updateTextContent,
+	isTextFormatActive,
+	toggleTextFormat,
+} from './label.js';
 import {
 	CUSTOM_LABEL_MANUFACTURER_ID,
 	DEFAULT_LABEL_FORMAT_ID,
@@ -186,14 +196,57 @@ function refreshElementProps() {
 		geometry.appendChild(numberField('Höhe (mm)', el.h, update((v) => (el.h = v)), { min: 1, max: state.label.heightMm }));
 	}
 	geometry.appendChild(numberField('Drehung (°)', el.rotation ?? 0, update((v) => (el.rotation = normalizeDegrees(v))), { min: 0, max: 359, step: 1 }));
-	container.appendChild(geometry);
+	if (el.type !== 'text') container.appendChild(geometry);
 
 	const specific = document.createElement('fieldset');
 	specific.className = 'property-group';
 	if (el.type === 'text') {
-		specific.appendChild(textField('Inhalt', el.text, update((v) => (el.text = v), false), { textarea: true, live: true }));
+		const content = textField('Inhalt', el.text, update((v) => updateTextContent(el, v), false), { textarea: true, live: true });
+		specific.appendChild(content);
 		specific.appendChild(numberField('Schriftgröße (mm)', el.fontSizeMm, update((v) => (el.fontSizeMm = v)), { min: 1, max: 20, step: 0.5 }));
-		specific.appendChild(checkboxField('Fett', el.bold, update((v) => (el.bold = v))));
+		const textarea = content.querySelector('textarea');
+		const selection = () => ({
+			start: textarea.selectionStart ?? textarea.value.length,
+			end: textarea.selectionEnd ?? textarea.selectionStart ?? textarea.value.length,
+		});
+		const formatActions = document.createElement('div');
+		formatActions.className = 'text-format-actions';
+		const formatButtons = [];
+		const refreshFormatButtons = () => {
+			const { start, end } = selection();
+			for (const { button, property } of formatButtons) {
+				button.setAttribute('aria-pressed', String(isTextFormatActive(el, start, end, property)));
+			}
+		};
+		for (const [property, label] of [['bold', 'Fett'], ['italic', 'Kursiv']]) {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = `button button--secondary button--small text-format-button text-format-${property}`;
+			button.dataset.format = property;
+			button.textContent = label;
+			button.setAttribute('aria-pressed', 'false');
+			button.addEventListener('pointerdown', (event) => event.preventDefault());
+			button.addEventListener('click', () => {
+				const { start, end } = selection();
+				toggleTextFormat(el, start, end, property);
+				touch();
+				textarea.focus({ preventScroll: true });
+				textarea.setSelectionRange(start, end);
+				refreshFormatButtons();
+			});
+			formatButtons.push({ button, property });
+			formatActions.appendChild(button);
+		}
+		specific.appendChild(formatActions);
+		const formatHint = document.createElement('p');
+		formatHint.className = 'hint';
+		formatHint.textContent = 'Text markieren, um nur diesen Abschnitt zu formatieren. Ohne Markierung gilt die Schaltfläche für den gesamten Text.';
+		specific.appendChild(formatHint);
+		textarea.addEventListener('input', refreshFormatButtons);
+		textarea.addEventListener('select', refreshFormatButtons);
+		textarea.addEventListener('keyup', refreshFormatButtons);
+		textarea.addEventListener('mouseup', refreshFormatButtons);
+		refreshFormatButtons();
 		specific.appendChild(
 			selectField('Ausrichtung', el.align, [
 				{ id: 'left', name: 'Links' },
@@ -232,6 +285,7 @@ function refreshElementProps() {
 		specific.appendChild(replace);
 	}
 	container.appendChild(specific);
+	if (el.type === 'text') container.appendChild(geometry);
 
 	const remove = document.createElement('button');
 	remove.type = 'button';
@@ -563,76 +617,56 @@ function loadTemplate(template) {
 	showView('editor');
 }
 
-function appendTemplateDetail(list, term, value) {
-	const wrapper = document.createElement('div');
-	const label = document.createElement('dt');
-	label.textContent = term;
-	const detail = document.createElement('dd');
-	detail.textContent = value;
-	wrapper.append(label, detail);
-	list.appendChild(wrapper);
+function createTemplateCard(template, { itemTag = 'li', onDelete = null } = {}) {
+	const item = document.createElement(itemTag);
+	item.className = 'template-card';
+	const open = document.createElement('button');
+	open.type = 'button';
+	open.className = 'template-card-open';
+	open.setAttribute('aria-label', `Vorlage ${template.name} öffnen`);
+	const selected = template.name === state.selectedTemplateName;
+	open.classList.toggle('is-active', selected);
+	if (selected) open.setAttribute('aria-current', 'true');
+
+	const thumbnail = document.createElement('span');
+	thumbnail.className = 'template-card-thumbnail';
+	const canvas = document.createElement('canvas');
+	canvas.setAttribute('aria-hidden', 'true');
+	canvas.classList.toggle('is-round', template.label.shape === 'round');
+	thumbnail.appendChild(canvas);
+	const name = document.createElement('strong');
+	name.className = 'template-card-name';
+	name.textContent = template.name;
+	name.title = template.name;
+	open.append(thumbnail, name);
+	open.addEventListener('click', () => loadTemplate(template));
+	item.appendChild(open);
+
+	if (onDelete) {
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'template-card-delete';
+		remove.textContent = '×';
+		remove.title = 'Vorlage löschen';
+		remove.setAttribute('aria-label', `Vorlage ${template.name} löschen`);
+		remove.addEventListener('click', () => onDelete(template));
+		item.appendChild(remove);
+	}
+	return { item, canvas };
 }
 
-async function refreshTemplatePreview(template, emptyMessage) {
-	const container = $('templatePreview');
-	container.replaceChildren();
-	if (!template) {
-		const empty = document.createElement('p');
-		empty.className = 'template-preview-empty';
-		empty.textContent = emptyMessage;
-		container.appendChild(empty);
-		return;
-	}
+async function renderTemplateThumbnail(canvas, label) {
+	const scale = Math.max(0.25, Math.min(4, 180 / label.widthMm, 110 / label.heightMm));
+	await renderLabel(canvas, label, scale);
+}
 
-	const header = document.createElement('div');
-	header.className = 'template-preview-header';
-	const heading = document.createElement('div');
-	const name = document.createElement('h3');
-	name.textContent = template.name;
-	const subtitle = document.createElement('p');
-	subtitle.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm · ${labelShapeName(template.label.shape)}`;
-	heading.append(name, subtitle);
-	header.appendChild(heading);
-
-	const canvasArea = document.createElement('div');
-	canvasArea.className = 'template-preview-canvas-area';
-	const canvas = document.createElement('canvas');
-	canvas.setAttribute('aria-label', `Vorschau der Vorlage ${template.name}`);
-	canvas.classList.toggle('is-round', template.label.shape === 'round');
-	canvasArea.appendChild(canvas);
-
-	const details = document.createElement('dl');
-	details.className = 'template-preview-details';
-	appendTemplateDetail(details, 'Abstand', `${normalizeGapMm(template.label.gapMm)} mm`);
-	appendTemplateDetail(details, 'Elemente', String(template.label.elements.length));
-	const savedAt = new Date(template.savedAt);
-	appendTemplateDetail(details, 'Gespeichert', Number.isNaN(savedAt.getTime())
-		? 'Unbekannt'
-		: savedAt.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }));
-	appendTemplateDetail(details, 'Hersteller', getLabelManufacturer(template.label.manufacturerId)?.name ?? 'Benutzerdefiniert');
-
-	const actions = document.createElement('div');
-	actions.className = 'template-preview-actions';
-	const load = document.createElement('button');
-	load.type = 'button';
-	load.className = 'button button--accent';
-	load.textContent = 'Im Editor öffnen';
-	load.addEventListener('click', () => loadTemplate(template));
-	const remove = document.createElement('button');
-	remove.type = 'button';
-	remove.className = 'button button--danger';
-	remove.textContent = 'Löschen';
-	remove.addEventListener('click', () => deleteTemplate(template));
-	actions.append(load, remove);
-	container.append(header, canvasArea, details, actions);
-
-	const areaWidth = canvasArea.clientWidth || 600;
-	const scale = Math.max(0.5, Math.min(
-		8,
-		(areaWidth - 32) / template.label.widthMm,
-		360 / template.label.heightMm,
-	));
-	await renderLabel(canvas, template.label, scale);
+async function renderTemplateCards(list, templates, options = {}) {
+	const renderings = templates.map((template) => {
+		const { item, canvas } = createTemplateCard(template, options);
+		list.appendChild(item);
+		return renderTemplateThumbnail(canvas, template.label);
+	});
+	await Promise.all(renderings);
 }
 
 async function refreshTemplateList() {
@@ -646,9 +680,6 @@ async function refreshTemplateList() {
 	$('templateCount').textContent = filter
 		? `${visibleTemplates.length} von ${templates.length}`
 		: `${templates.length} ${templates.length === 1 ? 'Vorlage' : 'Vorlagen'}`;
-	if (!visibleTemplates.some((template) => template.name === state.selectedTemplateName)) {
-		state.selectedTemplateName = visibleTemplates[0]?.name ?? null;
-	}
 
 	if (visibleTemplates.length === 0) {
 		const empty = document.createElement('li');
@@ -657,37 +688,9 @@ async function refreshTemplateList() {
 			? 'Noch keine Vorlagen gespeichert.'
 			: 'Keine Vorlagen entsprechen der Suche.';
 		list.appendChild(empty);
-		await refreshTemplatePreview(null, templates.length === 0
-			? 'Noch keine Vorlagen vorhanden. Speichere links das aktuelle Etikett als Vorlage.'
-			: 'Ändere oder lösche den Suchbegriff, um wieder Vorlagen zu sehen.');
 		return;
 	}
-
-	for (const template of visibleTemplates) {
-		const item = document.createElement('li');
-		const button = document.createElement('button');
-		button.type = 'button';
-		button.className = 'template-list-button';
-		const selected = template.name === state.selectedTemplateName;
-		button.classList.toggle('is-active', selected);
-		if (selected) button.setAttribute('aria-current', 'true');
-		else button.removeAttribute('aria-current');
-		const name = document.createElement('strong');
-		name.textContent = template.name;
-		const meta = document.createElement('small');
-		meta.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm · ${template.label.elements.length} Element(e)`;
-		button.append(name, meta);
-		button.addEventListener('click', () => {
-			state.selectedTemplateName = template.name;
-			refreshTemplateList();
-		});
-		item.appendChild(button);
-		list.appendChild(item);
-	}
-	await refreshTemplatePreview(
-		visibleTemplates.find((template) => template.name === state.selectedTemplateName),
-		'Wähle eine Vorlage aus, um ihre Vorschau zu sehen.',
-	);
+	await renderTemplateCards(list, visibleTemplates, { onDelete: deleteTemplate });
 }
 
 async function deleteTemplate(template) {
@@ -727,33 +730,18 @@ async function importLabel(file) {
 
 // ---------- Etikettenauswahl ----------
 
-function refreshStartTemplateList() {
+async function refreshStartTemplateList() {
 	const list = $('startTemplateList');
 	list.replaceChildren();
 	const templates = storage.loadTemplates();
 	if (templates.length === 0) {
 		const empty = document.createElement('p');
-		empty.className = 'start-template-empty';
+		empty.className = 'empty-state';
 		empty.textContent = 'Noch keine Vorlagen vorhanden. Links kannst du ein neues Etikett erstellen.';
 		list.appendChild(empty);
 		return;
 	}
-	for (const template of templates) {
-		const item = document.createElement('div');
-		item.className = 'start-template-item';
-		const name = document.createElement('span');
-		name.textContent = template.name;
-		const meta = document.createElement('small');
-		meta.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm`;
-		name.appendChild(meta);
-		const open = document.createElement('button');
-		open.type = 'button';
-		open.className = 'button button--secondary button--small';
-		open.textContent = 'Öffnen';
-		open.addEventListener('click', () => loadTemplate(template));
-		item.append(name, open);
-		list.appendChild(item);
-	}
+	await renderTemplateCards(list, templates, { itemTag: 'div' });
 }
 
 function configuredLabelFormat(formatId) {
@@ -765,6 +753,7 @@ function applyNewLabelFormat() {
 	const format = configuredLabelFormat($('newLabelPreset').value);
 	$('newLabelWidth').readOnly = Boolean(format);
 	$('newLabelHeight').readOnly = Boolean(format);
+	$('newLabelDimensions').hidden = Boolean(format);
 	if (format) {
 		$('newLabelWidth').value = format.widthMm;
 		$('newLabelHeight').value = format.heightMm;
@@ -1078,6 +1067,8 @@ export {
 	initPrinterOptions,
 	initStartView,
 	initTemplateButtons,
+	refreshElementProps,
+	refreshStartTemplateList,
 	refreshTemplateList,
 	state,
 };

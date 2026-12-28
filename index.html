@@ -122,7 +122,7 @@
 									<div class="field"><label for="newLabelName">Name</label><input id="newLabelName" type="text" value="Etikett" autocomplete="off" required></div>
 									<div class="field"><label for="newLabelManufacturer">Etikettenhersteller</label><select id="newLabelManufacturer"></select></div>
 									<div class="field"><label for="newLabelPreset">Etikette</label><select id="newLabelPreset"></select></div>
-									<div class="field-row">
+									<div id="newLabelDimensions" class="field-row" hidden>
 										<div class="field"><label for="newLabelWidth">Breite (mm)</label><input id="newLabelWidth" type="number" min="10" max="75" step="1" value="40" readonly required></div>
 										<div class="field"><label for="newLabelHeight">Höhe (mm)</label><input id="newLabelHeight" type="number" min="5" max="1000" step="1" value="30" readonly required></div>
 									</div>
@@ -133,7 +133,7 @@
 							</section>
 							<section class="start-option" aria-labelledby="openTemplateTitle">
 								<h2 id="openTemplateTitle">Vorlage öffnen</h2>
-								<div id="startTemplateList" class="start-template-list"></div>
+								<div id="startTemplateList" class="template-grid start-template-grid"></div>
 							</section>
 						</div>
 						<details class="start-current">
@@ -242,15 +242,14 @@
 						</section>
 						<section class="card template-library">
 							<div class="card-heading">
-								<div><h2>Vorlagen-Browser</h2><p>Auswählen und vor dem Öffnen in der Vorschau prüfen</p></div>
+								<div><h2>Vorlagen-Browser</h2><p>Miniatur und Name zum schnellen Auswählen</p></div>
 								<span id="templateCount" class="view-badge">0 Vorlagen</span>
 							</div>
 							<div class="template-browser">
 								<div class="template-browser-sidebar">
 									<div class="field"><label for="templateSearch">Vorlagen durchsuchen</label><input id="templateSearch" type="search" placeholder="Name eingeben …" autocomplete="off"></div>
-									<ul id="templateList" class="template-list"></ul>
 								</div>
-								<div id="templatePreview" class="template-preview" aria-label="Vorlagenansicht"></div>
+								<ul id="templateList" class="template-grid"></ul>
 							</div>
 						</section>
 					</div>

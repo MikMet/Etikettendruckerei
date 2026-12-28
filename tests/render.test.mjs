@@ -58,3 +58,49 @@ test('Druckraster: übernommen werden DPI und Druckkopfbreite des ausgewählten 
 		restore();
 	}
 });
+
+test('Textrendering: jedes Formatsegment wird mit eigener Schrift gezeichnet', async () => {
+	const calls = [];
+	const context = {
+		font: '',
+		textAlign: 'left',
+		textBaseline: 'top',
+		measureText(text) { return { width: String(text).length * 10 }; },
+		fillText(text, x, y) { calls.push({ text, x, y, font: this.font, align: this.textAlign }); },
+		fillRect() {},
+		save() {},
+		restore() {},
+		beginPath() {},
+		rect() {},
+		clip() {},
+		translate() {},
+		rotate() {},
+	};
+	const canvas = { width: 0, height: 0, getContext: () => context };
+	const label = createLabel(60, 20);
+	label.elements = [{
+		id: 'text',
+		type: 'text',
+		x: 0,
+		y: 0,
+		w: 60,
+		h: 10,
+		rotation: 0,
+		text: 'Hallo Welt',
+		fontSizeMm: 4,
+		bold: false,
+		italic: false,
+		textFormats: [
+			{ start: 0, end: 5, bold: true },
+			{ start: 6, end: 11, italic: true },
+		],
+		align: 'left',
+	}];
+	await renderLabel(canvas, label, 2);
+	assert.deepEqual(calls.map((call) => call.text), ['Hallo', ' ', 'Welt']);
+	assert.deepEqual(calls.map((call) => call.x), [0, 50, 60]);
+	assert.match(calls[0].font, /^bold 8px /);
+	assert.match(calls[1].font, /^8px /);
+	assert.match(calls[2].font, /^italic 8px /);
+	assert.ok(calls.every((call) => call.align === 'left'));
+});

@@ -20,11 +20,12 @@ Browser (localStorage) auf dem eigenen Gerät.
 - Statusmeldungen wie „Verbunden mit …“ blenden sich nach vier Sekunden automatisch aus
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
-- Textrahmen passen sich live an Text und Schriftgröße an
+- Textrahmen passen sich live an Text und Schriftgröße an; Fett und Kursiv gelten wahlweise für den gesamten Text oder markierte Abschnitte
 - Elemente per Maus oder Touch verschieben, an Eck-Griffen skalieren und am runden Griff drehen
 - Texte durch kurzes Antippen bearbeiten; Position, Größe und Drehung sind auch numerisch einstellbar
-- **Vorlagen-Browser** mit Suche, Auswahlliste und gerenderter Etikettenvorschau;
-  Vorlagen lokal speichern, im Editor öffnen und löschen sowie als JSON exportieren/importieren
+- **Vorlagen-Browser** mit Suche und kompakten Karten aus Etiketten-Miniatur und Name;
+  dieselbe Kartenanzeige auch auf dem Startbildschirm, Vorlagen lokal speichern, öffnen,
+  löschen sowie als JSON exportieren/importieren
 - **Direktdruck per Bluetooth (Web Bluetooth)** auf den M200, inklusive
   Druckdichte (1–8) und Exemplarzahl; der Etikettenabstand wird nur zwischen Exemplaren ausgegeben
 - Bilder werden beim Druck mit Floyd-Steinberg-Dithering auf 1 Bit reduziert,
@@ -44,15 +45,15 @@ Browser (localStorage) auf dem eigenen Gerät.
 
 ### Vorlagen-Browser
 
-- Im Bereich **„Vorlagen“** links das aktuelle Etikett speichern oder rechts eine vorhandene Vorlage auswählen.
-- Die Vorschau wird aus den gespeicherten Etikettendaten gerendert und zeigt Format, Abstand, Elementzahl und Speicherzeitpunkt.
-- Über die Suche lassen sich Vorlagen nach Namen filtern. Die Aktionen unter der Vorschau öffnen die ausgewählte Vorlage im Editor oder löschen sie.
+- Im Bereich **„Vorlagen“** und auf dem **Startbildschirm** erscheinen gespeicherte Vorlagen als kompakte Karten mit Miniatur und Name.
+- Ein Klick auf eine Karte öffnet die Vorlage direkt im Editor. Im Vorlagen-Browser entfernt das kleine **×-Symbol** eine Vorlage.
+- Über die Suche lassen sich Vorlagen nach Namen filtern. Formatdetails und eine große Detailansicht werden bewusst nicht angezeigt, damit mehr Vorlagen gleichzeitig sichtbar sind.
 
 ### Etiketten auswählen
 
 1. Unter **„Neues Etikett“** zuerst den Hersteller und danach die Etikette auswählen.
-2. Breite, Höhe und Form werden aus dem Format übernommen. Bei **„Benutzerdefiniert“**
-   lassen sich eigene Maße eingeben.
+2. Breite, Höhe und Form werden aus dem Format übernommen; die separaten Maßfelder sind
+   dabei ausgeblendet. Bei **„Benutzerdefiniert“** lassen sich eigene Maße eingeben.
 3. Den **Abstand zwischen Etiketten** an die verwendete Rolle anpassen. Die voreingestellten
    **2 mm sind ein editierbarer Startwert und keine einheitliche Herstellerangabe**: Phomemo
    veröffentlicht die Formate, aber keine verlässlichen Abstandswerte für alle Rollen.

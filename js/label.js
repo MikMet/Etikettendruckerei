@@ -28,6 +28,138 @@ export function normalizeGapMm(value) {
 	return Math.max(0, Math.min(30, Number(value) || 0));
 }
 
+function textValue(element) {
+	return String(element.text ?? '');
+}
+
+function baseTextStyle(element) {
+	return { bold: Boolean(element.bold), italic: Boolean(element.italic) };
+}
+
+function sameTextStyle(a, b) {
+	return a.bold === b.bold && a.italic === b.italic;
+}
+
+function clampTextOffset(value, length) {
+	const number = Number(value);
+	if (!Number.isFinite(number)) return 0;
+	return Math.max(0, Math.min(length, Math.trunc(number)));
+}
+
+function textStyles(element) {
+	const text = textValue(element);
+	const base = baseTextStyle(element);
+	const styles = Array.from({ length: text.length }, () => ({ ...base }));
+	if (!Array.isArray(element.textFormats)) return styles;
+	for (const format of element.textFormats) {
+		if (!format || typeof format !== 'object') continue;
+		const start = clampTextOffset(format.start, text.length);
+		const end = clampTextOffset(format.end, text.length);
+		for (let index = start; index < end; index++) {
+			if (typeof format.bold === 'boolean') styles[index].bold = format.bold;
+			if (typeof format.italic === 'boolean') styles[index].italic = format.italic;
+		}
+	}
+	return styles;
+}
+
+function storeTextStyles(element, styles) {
+	const base = baseTextStyle(element);
+	const formats = [];
+	let start = 0;
+	while (start < styles.length) {
+		let end = start + 1;
+		while (end < styles.length && sameTextStyle(styles[start], styles[end])) end++;
+		const style = styles[start];
+		if (style.bold !== base.bold || style.italic !== base.italic) {
+			const format = { start, end };
+			if (style.bold !== base.bold) format.bold = style.bold;
+			if (style.italic !== base.italic) format.italic = style.italic;
+			formats.push(format);
+		}
+		start = end;
+	}
+	element.textFormats = formats;
+}
+
+export function getTextRuns(element, start = 0, end = textValue(element).length) {
+	const text = textValue(element);
+	const from = clampTextOffset(start, text.length);
+	const to = clampTextOffset(end, text.length);
+	if (to <= from) return [];
+	const styles = textStyles(element);
+	const runs = [];
+	let runStart = from;
+	while (runStart < to) {
+		let runEnd = runStart + 1;
+		while (runEnd < to && sameTextStyle(styles[runStart], styles[runEnd])) runEnd++;
+		runs.push({
+			text: text.slice(runStart, runEnd),
+			bold: styles[runStart].bold,
+			italic: styles[runStart].italic,
+		});
+		runStart = runEnd;
+	}
+	return runs;
+}
+
+export function updateTextContent(element, value) {
+	const previous = textValue(element);
+	const next = String(value ?? '');
+	if (previous === next) return element;
+	const oldStyles = textStyles(element);
+	let prefix = 0;
+	while (prefix < previous.length && prefix < next.length && previous[prefix] === next[prefix]) prefix++;
+	let suffix = 0;
+	while (
+		suffix < previous.length - prefix
+		&& suffix < next.length - prefix
+		&& previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]
+	) suffix++;
+	const oldEnd = previous.length - suffix;
+	const newEnd = next.length - suffix;
+	const inherited = oldStyles[Math.max(0, prefix - 1)] ?? oldStyles[prefix] ?? baseTextStyle(element);
+	const styles = [
+		...oldStyles.slice(0, prefix),
+		...Array.from({ length: Math.max(0, newEnd - prefix) }, () => ({ ...inherited })),
+		...oldStyles.slice(oldEnd),
+	];
+	element.text = next;
+	storeTextStyles(element, styles);
+	return element;
+}
+
+export function isTextFormatActive(element, start, end, property) {
+	const text = textValue(element);
+	const from = clampTextOffset(start, text.length);
+	const to = clampTextOffset(end, text.length);
+	const styles = textStyles(element);
+	if (from === to) {
+		const style = styles[Math.min(from, Math.max(0, text.length - 1))];
+		return style?.[property] ?? Boolean(element[property]);
+	}
+	for (let index = from; index < to; index++) {
+		if (!styles[index][property]) return false;
+	}
+	return to > from;
+}
+
+export function toggleTextFormat(element, start, end, property) {
+	if (property !== 'bold' && property !== 'italic') throw new Error(`Unbekannte Textformatierung: ${property}`);
+	const text = textValue(element);
+	const from = clampTextOffset(start, text.length);
+	const to = clampTextOffset(end, text.length);
+	const collapsed = from === to;
+	const value = !isTextFormatActive(element, from, to, property);
+	const styles = textStyles(element);
+	const formatStart = collapsed ? 0 : from;
+	const formatEnd = collapsed ? text.length : to;
+	for (let index = formatStart; index < formatEnd; index++) styles[index][property] = value;
+	if (collapsed) element[property] = value;
+	storeTextStyles(element, styles);
+	return value;
+}
+
 export function createLabel(widthMm = 50, heightMm = 30, {
 	manufacturerId = 'custom',
 	formatId = 'custom',
@@ -63,6 +195,8 @@ export function createElement(type, label) {
 				text: 'Text',
 				fontSizeMm: 4,
 				bold: false,
+				italic: false,
+				textFormats: [],
 				align: 'center',
 			};
 		case 'qr':

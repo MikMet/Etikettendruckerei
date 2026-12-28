@@ -3,12 +3,22 @@
 
 import { rgbaToGrayscale, floydSteinbergGray, thresholdGray, packBits, alignRasterCenter, DOTS_PER_MM } from './raster.js';
 import { M200 } from './printer.js';
+import { getTextRuns } from './label.js';
 
 const imageCache = new Map();
 const TEXT_LINE_HEIGHT = 1.2;
 
-function textFont(element, scale) {
-	return `${element.bold ? 'bold ' : ''}${element.fontSizeMm * scale}px system-ui, -apple-system, sans-serif`;
+function textFont(element, scale, style = element) {
+	return `${style.italic ? 'italic ' : ''}${style.bold ? 'bold ' : ''}${element.fontSizeMm * scale}px system-ui, -apple-system, sans-serif`;
+}
+
+function measureTextRuns(ctx, element, runs, scale) {
+	let width = 0;
+	for (const run of runs) {
+		ctx.font = textFont(element, scale, run);
+		width += ctx.measureText(run.text).width;
+	}
+	return width;
 }
 
 export function fitTextElement(element) {
@@ -16,9 +26,14 @@ export function fitTextElement(element) {
 	const canvas = document.createElement('canvas');
 	const ctx = canvas.getContext('2d');
 	const scale = DOTS_PER_MM;
-	ctx.font = textFont(element, scale);
 	const lines = String(element.text ?? '').split('\n');
-	const widthPx = Math.max(1, ...lines.map((line) => ctx.measureText(line).width));
+	let offset = 0;
+	const lineWidths = lines.map((line) => {
+		const width = measureTextRuns(ctx, element, getTextRuns(element, offset, offset + line.length), scale);
+		offset += line.length + 1;
+		return width;
+	});
+	const widthPx = Math.max(1, ...lineWidths);
 	const width = Math.max(1, widthPx / scale);
 	const height = Math.max(1, lines.length * element.fontSizeMm * TEXT_LINE_HEIGHT);
 	const centerX = element.x + element.w / 2;
@@ -49,22 +64,27 @@ function loadImage(src) {
 
 function drawText(ctx, el, scale) {
 	const fontPx = el.fontSizeMm * scale;
-	ctx.font = textFont(el, scale);
 	ctx.fillStyle = '#000';
 	ctx.textBaseline = 'top';
+	ctx.textAlign = 'left';
 	const lines = String(el.text ?? '').split('\n');
 	const lineHeight = fontPx * TEXT_LINE_HEIGHT;
+	let offset = 0;
 	lines.forEach((line, i) => {
+		const runs = getTextRuns(el, offset, offset + line.length).map((run) => {
+			ctx.font = textFont(el, scale, run);
+			return { run, width: ctx.measureText(run.text).width };
+		});
+		offset += line.length + 1;
+		const lineWidth = runs.reduce((sum, run) => sum + run.width, 0);
+		let x = el.x * scale;
+		if (el.align === 'center') x = (el.x + el.w / 2) * scale - lineWidth / 2;
+		else if (el.align === 'right') x = (el.x + el.w) * scale - lineWidth;
 		const y = el.y * scale + i * lineHeight;
-		if (el.align === 'center') {
-			ctx.textAlign = 'center';
-			ctx.fillText(line, (el.x + el.w / 2) * scale, y);
-		} else if (el.align === 'right') {
-			ctx.textAlign = 'right';
-			ctx.fillText(line, (el.x + el.w) * scale, y);
-		} else {
-			ctx.textAlign = 'left';
-			ctx.fillText(line, el.x * scale, y);
+		for (const { run, width } of runs) {
+			ctx.font = textFont(el, scale, run);
+			ctx.fillText(run.text, x, y);
+			x += width;
 		}
 	});
 }

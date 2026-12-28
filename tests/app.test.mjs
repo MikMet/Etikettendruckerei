@@ -7,10 +7,12 @@ import {
 	initPrinterOptions,
 	initStartView,
 	initTemplateButtons,
+	refreshElementProps,
+	refreshStartTemplateList,
 	refreshTemplateList,
 	state,
 } from '../js/app.js';
-import { createLabel } from '../js/label.js';
+import { createElement as createLabelElement, createLabel, getTextRuns } from '../js/label.js';
 import { M200, buildM200Job } from '../js/printer.js';
 import { PRINTER_MODELS } from '../js/printers.js';
 import * as storage from '../js/storage.js';
@@ -89,7 +91,7 @@ function createWorkflowDom() {
 	const document = new FakeDocument();
 	const window = new FakeWindow();
 	for (const id of [
-		'newLabelManufacturer', 'newLabelPreset', 'newLabelName', 'newLabelWidth', 'newLabelHeight',
+		'newLabelManufacturer', 'newLabelPreset', 'newLabelName', 'newLabelDimensions', 'newLabelWidth', 'newLabelHeight',
 		'newLabelGapMm', 'newLabelGapHint', 'newLabelForm', 'resumeLabelBtn', 'brandHome',
 		'labelName', 'labelWidth', 'labelHeight', 'labelGapMm', 'labelGapHint', 'presetSelect',
 		'elementProps', 'labelInfo', 'preview',
@@ -129,7 +131,7 @@ function createTemplateBrowserDom() {
 	const document = new FakeDocument();
 	const window = new FakeWindow();
 	for (const id of [
-		'templateList', 'templateSearch', 'templatePreview', 'templateCount',
+		'templateList', 'templateSearch', 'startTemplateList', 'templateCount',
 		'templateName', 'saveTemplate', 'exportBtn', 'importBtn', 'importInput',
 	]) document.register(id);
 	const createElement = document.createElement.bind(document);
@@ -148,6 +150,41 @@ function createTemplateBrowserDom() {
 		return element;
 	};
 	return { document, window };
+}
+
+function createTextPropsDom() {
+	const document = new FakeDocument();
+	const window = new FakeWindow();
+	for (const id of ['elementProps', 'preview', 'labelInfo']) document.register(id);
+	const calls = [];
+	const context = {
+		measureText(text) { return { width: String(text).length * 8 }; },
+		fillText(text, x, y) { calls.push({ text, x, y, font: this.font }); },
+		fillRect() {},
+		save() {},
+		restore() {},
+		beginPath() {},
+		rect() {},
+		clip() {},
+		translate() {},
+		rotate() {},
+		setLineDash() {},
+		moveTo() {},
+		lineTo() {},
+		closePath() {},
+		stroke() {},
+		fill() {},
+		arc() {},
+	};
+	const createElement = document.createElement.bind(document);
+	document.createElement = (tagName) => {
+		const element = createElement(tagName);
+		if (tagName === 'canvas') element.context = context;
+		return element;
+	};
+	document.getElementById('preview').context = context;
+	document.setQuery('.canvas-area', { clientWidth: 600 });
+	return { document, window, calls };
 }
 
 test('Hauptmenü: öffnet, schließt bei Navigation, Außenklick, Escape und Viewwechsel', () => {
@@ -252,6 +289,7 @@ test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow fun
 		assert.equal(document.getElementById('newLabelWidth').value, 40);
 		assert.equal(document.getElementById('newLabelHeight').value, 30);
 		assert.equal(document.getElementById('newLabelWidth').readOnly, true);
+		assert.equal(document.getElementById('newLabelDimensions').hidden, true);
 		assert.equal(document.getElementById('newLabelGapMm').value, 2);
 
 		document.getElementById('newLabelPreset').value = 'phomemo-50x30';
@@ -295,6 +333,7 @@ test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow fun
 		assert.equal(document.getElementById('newLabelPreset').value, 'custom');
 		assert.equal(document.getElementById('newLabelWidth').readOnly, false);
 		assert.equal(document.getElementById('newLabelHeight').readOnly, false);
+		assert.equal(document.getElementById('newLabelDimensions').hidden, false);
 		assert.equal(document.getElementById('newLabelGapMm').value, 0);
 		document.getElementById('newLabelWidth').value = '45';
 		document.getElementById('newLabelHeight').value = '25';
@@ -310,7 +349,70 @@ test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow fun
 	}
 });
 
-test('Vorlagen-Browser: Vorschau, Rundformat, Suche, Speichern und Löschen funktionieren', async () => {
+test('Textinspektor: Inhalt, Formatierung, Ausrichtung und Position in der gewünschten Reihenfolge', async () => {
+	const { document, window, calls } = createTextPropsDom();
+	const localStorage = createLocalStorage();
+	const restore = installGlobals({ document, window, localStorage });
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	try {
+		resetState();
+		const element = createLabelElement('text', state.label);
+		element.text = 'Hallo Welt';
+		state.label.elements = [element];
+		state.selectedId = element.id;
+		refreshElementProps();
+		const container = document.getElementById('elementProps');
+		assert.equal(container.children.length, 4);
+		const [, specific, geometry, remove] = container.children;
+		assert.ok(specific.children[0].querySelector('textarea'));
+		assert.equal(specific.children[1].querySelector('input').type, 'number');
+		assert.equal(specific.children[2].className, 'text-format-actions');
+		assert.ok(specific.children[4].querySelector('select'));
+		assert.equal(geometry.children[0].textContent, 'X (mm)');
+		assert.equal(geometry.children[1].textContent, 'Y (mm)');
+		assert.equal(geometry.children.at(-1).textContent, 'Drehung (°)');
+		assert.equal(remove.textContent, 'Element löschen');
+
+		const textarea = container.querySelector('textarea');
+		const bold = container.querySelectorAll('button').find((button) => button.dataset.format === 'bold');
+		const italic = container.querySelectorAll('button').find((button) => button.dataset.format === 'italic');
+		textarea.setSelectionRange(0, 5);
+		bold.dispatch('click');
+		await flush();
+		assert.equal(bold.getAttribute('aria-pressed'), 'true');
+		assert.equal(textarea.selectionStart, 0);
+		assert.equal(textarea.selectionEnd, 5);
+		textarea.setSelectionRange(6, 11);
+		italic.dispatch('click');
+		await flush();
+		assert.deepEqual(getTextRuns(element), [
+			{ text: 'Hallo', bold: true, italic: false },
+			{ text: ' ', bold: false, italic: false },
+			{ text: 'Welt', bold: false, italic: true },
+		]);
+		assert.equal(storage.loadCurrent().elements[0].textFormats.length, 2);
+
+		calls.length = 0;
+		textarea.value = 'Hallo liebe Welt';
+		textarea.setSelectionRange(6, 6);
+		textarea.dispatch('input');
+		await flush();
+		assert.equal(element.text, 'Hallo liebe Welt');
+		assert.deepEqual(getTextRuns(element), [
+			{ text: 'Hallo', bold: true, italic: false },
+			{ text: ' liebe ', bold: false, italic: false },
+			{ text: 'Welt', bold: false, italic: true },
+		]);
+		assert.deepEqual(calls.map((call) => call.text), ['Hallo', ' liebe ', 'Welt']);
+		assert.match(calls[0].font, /^bold /);
+		assert.match(calls[2].font, /^italic /);
+		assert.equal(storage.loadCurrent().elements[0].text, 'Hallo liebe Welt');
+	} finally {
+		restore();
+	}
+});
+
+test('Vorlagen-Browser: kompakte Karten ohne Detaildaten, Suche, Speichern und Löschen', async () => {
 	const { document, window } = createTemplateBrowserDom();
 	const localStorage = createLocalStorage();
 	const restore = installGlobals({ document, window, localStorage });
@@ -326,38 +428,33 @@ test('Vorlagen-Browser: Vorschau, Rundformat, Suche, Speichern und Löschen funk
 		initTemplateButtons();
 		await refreshTemplateList();
 
+		const list = document.getElementById('templateList');
 		assert.equal(document.getElementById('templateCount').textContent, '2 Vorlagen');
-		assert.equal(document.getElementById('templateList').children.length, 2);
-		assert.equal(state.selectedTemplateName, 'Adressetikett');
-		assert.equal(document.getElementById('templatePreview').querySelectorAll('h3')[0].textContent, 'Adressetikett');
-		assert.ok(document.getElementById('templatePreview').querySelectorAll('canvas')[0].width > 0);
-
-		document.getElementById('templateList').children[1].querySelectorAll('button')[0].dispatch('click');
-		await flush();
-		assert.equal(state.selectedTemplateName, 'Rundlogo');
-		assert.equal(document.getElementById('templatePreview').querySelectorAll('h3')[0].textContent, 'Rundlogo');
-		assert.equal(document.getElementById('templatePreview').querySelectorAll('canvas')[0].classList.contains('is-round'), true);
+		assert.equal(list.children.length, 2);
+		assert.equal(state.selectedTemplateName, null);
+		assert.equal(list.children[0].querySelectorAll('strong')[0].textContent, 'Adressetikett');
+		assert.equal(list.children[0].querySelectorAll('small').length, 0);
+		assert.equal(list.children[0].querySelectorAll('dl').length, 0);
+		assert.ok(list.children[0].querySelectorAll('canvas')[0].width > 0);
+		assert.equal(list.children[1].querySelectorAll('canvas')[0].classList.contains('is-round'), true);
+		assert.equal(list.children[1].querySelectorAll('button').length, 2);
 
 		const search = document.getElementById('templateSearch');
 		search.value = 'adress';
 		search.dispatch('input');
 		await flush();
-		assert.equal(document.getElementById('templateList').children.length, 1);
+		assert.equal(list.children.length, 1);
 		assert.equal(document.getElementById('templateCount').textContent, '1 von 2');
-		assert.equal(document.getElementById('templatePreview').querySelectorAll('h3')[0].textContent, 'Adressetikett');
+		assert.equal(list.children[0].querySelectorAll('strong')[0].textContent, 'Adressetikett');
 		search.value = 'nicht vorhanden';
 		search.dispatch('input');
 		await flush();
-		assert.match(document.getElementById('templateList').children[0].textContent, /Keine Vorlagen entsprechen/);
-		assert.match(document.getElementById('templatePreview').children[0].textContent, /Ändere oder lösche den Suchbegriff/);
+		assert.match(list.children[0].textContent, /Keine Vorlagen entsprechen/);
 
 		search.value = '';
 		search.dispatch('input');
 		await flush();
-		document.getElementById('templateList').children[1].querySelectorAll('button')[0].dispatch('click');
-		await flush();
-		const remove = document.getElementById('templatePreview').querySelectorAll('button')
-			.find((button) => button.textContent === 'Löschen');
+		const remove = list.children[1].querySelectorAll('button').find((button) => button.textContent === '×');
 		remove.dispatch('click');
 		await flush();
 		assert.deepEqual(storage.loadTemplates().map((template) => template.name), ['Adressetikett']);
@@ -369,7 +466,34 @@ test('Vorlagen-Browser: Vorschau, Rundformat, Suche, Speichern und Löschen funk
 		await flush();
 		assert.equal(state.selectedTemplateName, 'Neue Vorlage');
 		assert.equal(storage.loadTemplates().length, 2);
-		assert.equal(document.getElementById('templatePreview').querySelectorAll('h3')[0].textContent, 'Neue Vorlage');
+		const newCard = list.children.find((card) => card.querySelectorAll('strong')[0]?.textContent === 'Neue Vorlage');
+		assert.ok(newCard);
+		assert.equal(newCard.querySelectorAll('button')[0].classList.contains('is-active'), true);
+	} finally {
+		restore();
+	}
+});
+
+test('Startbildschirm: zeigt dieselben Miniaturkarten ohne Detaildaten und Lösch-Icon', async () => {
+	const { document, window } = createTemplateBrowserDom();
+	const localStorage = createLocalStorage();
+	const restore = installGlobals({ document, window, localStorage });
+	try {
+		resetState();
+		storage.saveTemplate('Adressetikett', createLabel(40, 30));
+		storage.saveTemplate('Rundlogo', createLabel(50, 50, { shape: 'round' }));
+		await refreshStartTemplateList();
+		const cards = document.getElementById('startTemplateList').children;
+		assert.equal(cards.length, 2);
+		assert.equal(cards[0].querySelectorAll('strong')[0].textContent, 'Adressetikett');
+		assert.equal(cards[1].querySelectorAll('strong')[0].textContent, 'Rundlogo');
+		assert.ok(cards[0].querySelectorAll('canvas')[0].width > 0);
+		assert.equal(cards[1].querySelectorAll('canvas')[0].classList.contains('is-round'), true);
+		for (const card of cards) {
+			assert.equal(card.querySelectorAll('button').length, 1);
+			assert.equal(card.querySelectorAll('small').length, 0);
+			assert.equal(card.querySelectorAll('dl').length, 0);
+		}
 	} finally {
 		restore();
 	}
