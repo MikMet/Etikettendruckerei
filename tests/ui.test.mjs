@@ -6,6 +6,8 @@ import { createStatusLog, isViewId } from '../js/ui.js';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const serviceWorker = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+const styles = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+const svgIcon = readFileSync(new URL('../icons/icon.svg', import.meta.url), 'utf8');
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 
 const requiredIds = [
@@ -97,4 +99,15 @@ test('Statuslog: Fehlermeldungen bleiben sichtbar', () => {
 	assert.equal(timers.length, 0);
 	assert.equal(element.textContent, 'Verbindung fehlgeschlagen');
 	assert.equal(element.classList.contains('error'), true);
+});
+
+test('UI: Startdialog mit App-Titel und Logos ohne gelbe Hintergrundflächen', () => {
+	assert.match(html, /<h2 id="startDialogTitle">Etikettendruckerei<\/h2>/);
+	const brandRule = styles.match(/\.brand-mark\s*\{([^}]+)\}/s)?.[1] ?? '';
+	const dialogLogoRule = styles.match(/\.start-dialog-header > img\s*\{([^}]+)\}/s)?.[1] ?? '';
+	for (const rule of [brandRule, dialogLogoRule]) {
+		assert.match(rule, /background:\s*transparent/);
+		assert.doesNotMatch(rule, /accent-soft/);
+	}
+	assert.doesNotMatch(svgIcon, /<rect[^>]+fill="#F7F7F5"/);
 });
