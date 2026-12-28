@@ -699,6 +699,7 @@ function applyNewLabelFormat() {
 	const format = configuredLabelFormat($('newLabelPreset').value);
 	$('newLabelWidth').readOnly = Boolean(format);
 	$('newLabelHeight').readOnly = Boolean(format);
+	$('newLabelDimensions').hidden = Boolean(format);
 	if (format) {
 		$('newLabelWidth').value = format.widthMm;
 		$('newLabelHeight').value = format.heightMm;

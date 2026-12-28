@@ -90,7 +90,7 @@ function createWorkflowDom() {
 	const document = new FakeDocument();
 	const window = new FakeWindow();
 	for (const id of [
-		'newLabelManufacturer', 'newLabelPreset', 'newLabelName', 'newLabelWidth', 'newLabelHeight',
+		'newLabelManufacturer', 'newLabelPreset', 'newLabelName', 'newLabelDimensions', 'newLabelWidth', 'newLabelHeight',
 		'newLabelGapMm', 'newLabelGapHint', 'newLabelForm', 'resumeLabelBtn', 'brandHome',
 		'labelName', 'labelWidth', 'labelHeight', 'labelGapMm', 'labelGapHint', 'presetSelect',
 		'elementProps', 'labelInfo', 'preview',
@@ -253,6 +253,7 @@ test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow fun
 		assert.equal(document.getElementById('newLabelWidth').value, 40);
 		assert.equal(document.getElementById('newLabelHeight').value, 30);
 		assert.equal(document.getElementById('newLabelWidth').readOnly, true);
+		assert.equal(document.getElementById('newLabelDimensions').hidden, true);
 		assert.equal(document.getElementById('newLabelGapMm').value, 2);
 
 		document.getElementById('newLabelPreset').value = 'phomemo-50x30';
@@ -296,6 +297,7 @@ test('Etikettenauswahl: Katalog, Format-Overrides, Custom-Maße und Workflow fun
 		assert.equal(document.getElementById('newLabelPreset').value, 'custom');
 		assert.equal(document.getElementById('newLabelWidth').readOnly, false);
 		assert.equal(document.getElementById('newLabelHeight').readOnly, false);
+		assert.equal(document.getElementById('newLabelDimensions').hidden, false);
 		assert.equal(document.getElementById('newLabelGapMm').value, 0);
 		document.getElementById('newLabelWidth').value = '45';
 		document.getElementById('newLabelHeight').value = '25';

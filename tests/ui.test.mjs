@@ -19,7 +19,7 @@ const requiredIds = [
 	'preview', 'elementProps', 'log',
 	'templateName', 'saveTemplate', 'templateList', 'templateSearch', 'templateCount', 'exportBtn', 'importBtn', 'importInput',
 	'brandHome', 'startViewTitle', 'startViewDescription', 'newLabelForm', 'newLabelName', 'newLabelManufacturer', 'newLabelPreset',
-	'newLabelWidth', 'newLabelHeight', 'newLabelGapMm', 'newLabelGapHint', 'startTemplateList', 'resumeLabelBtn',
+	'newLabelDimensions', 'newLabelWidth', 'newLabelHeight', 'newLabelGapMm', 'newLabelGapHint', 'startTemplateList', 'resumeLabelBtn',
 	'mainMenuBtn', 'mainMenu', 'printerSubmenu', 'printerModelOptions', 'printerModelName', 'menuPrinterModelName',
 ];
 
@@ -186,6 +186,7 @@ test('UI: Etikettendetails liegen in der Etikettenauswahl statt im Editor', () =
 		assert.doesNotMatch(editor, new RegExp(`id="${id}"`));
 		assert.match(start, new RegExp(`id="${id}"`));
 	}
+	assert.match(start, /id="newLabelDimensions" class="field-row" hidden/);
 	assert.match(start, /<summary>Aktuelles Etikett bearbeiten<\/summary>/);
 	assert.match(editor, /Weiter zum Druckdialog/);
 });
