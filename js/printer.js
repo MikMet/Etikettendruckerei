@@ -179,8 +179,10 @@ export class BleTransport {
 			throw new Error(`Kein passender Bluetooth-Druckdienst gefunden${detail}`);
 		}
 		this.writeChar = await service.getCharacteristic(WRITE_CHAR_UUID);
-		this.useWriteWithResponse =
-			!this.writeChar.properties.writeWithoutResponse && this.writeChar.properties.write;
+		const properties = this.writeChar.properties;
+		this.useWriteWithResponse = properties
+			? Boolean(!properties.writeWithoutResponse && properties.write)
+			: true;
 	}
 
 	async send(data) {
