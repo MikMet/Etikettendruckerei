@@ -20,7 +20,7 @@ const state = {
 	pendingImageTarget: null,
 };
 
-const setLog = createStatusLog($('log'));
+const setLog = typeof document === 'undefined' ? () => {} : createStatusLog($('log'));
 
 function selectedElement() {
 	return state.label.elements.find((el) => el.id === state.selectedId) ?? null;
@@ -863,4 +863,6 @@ async function main() {
 	}
 }
 
-main();
+export { buildPrinterJob, initMainMenu, initPrinterOptions, initStartView, state };
+
+if (typeof document !== 'undefined') main();
