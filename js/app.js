@@ -1,8 +1,9 @@
 import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement } from './label.js';
 import { renderLabel, labelToRaster, fitTextElement, fitTextElements } from './render.js';
 import { elementCenter, elementCorners, handleAt, handlePositions, hitTestElement, normalizeDegrees } from './geometry.js';
-import { BleTransport, buildM200Job, sendJob, describeError, M200 } from './printer.js';
+import { BleTransport, buildM200Job, sendJob, describeError, isIOSPlatform, M200 } from './printer.js';
 import * as storage from './storage.js';
+import { initUI, showView } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,8 +45,8 @@ function drawSelection(canvas, element) {
 	const ctx = canvas.getContext('2d');
 	const corners = elementCorners(element, state.scale);
 	const positions = handlePositions(element, state.scale, { bounds: { width: canvas.width, height: canvas.height } });
-	ctx.strokeStyle = '#e02020';
-	ctx.fillStyle = '#fff';
+	ctx.strokeStyle = '#4B4D50';
+	ctx.fillStyle = '#FDFD02';
 	ctx.lineWidth = 1.5;
 	ctx.setLineDash([5, 3]);
 	ctx.beginPath();
@@ -85,6 +86,7 @@ async function refreshPreview() {
 
 function numberField(labelText, value, onChange, { min = 0, max = 1000, step = 0.5 } = {}) {
 	const wrapper = document.createElement('label');
+	wrapper.className = 'field';
 	wrapper.textContent = labelText;
 	const input = document.createElement('input');
 	input.type = 'number';
@@ -99,6 +101,7 @@ function numberField(labelText, value, onChange, { min = 0, max = 1000, step = 0
 
 function textField(labelText, value, onChange, { textarea = false, live = false } = {}) {
 	const wrapper = document.createElement('label');
+	wrapper.className = 'field';
 	wrapper.textContent = labelText;
 	const input = document.createElement(textarea ? 'textarea' : 'input');
 	if (!textarea) input.type = 'text';
@@ -122,6 +125,7 @@ function checkboxField(labelText, checked, onChange) {
 
 function selectField(labelText, value, options, onChange) {
 	const wrapper = document.createElement('label');
+	wrapper.className = 'field';
 	wrapper.textContent = labelText;
 	const select = document.createElement('select');
 	for (const option of options) {
@@ -141,7 +145,7 @@ function refreshElementProps() {
 	container.replaceChildren();
 	const el = selectedElement();
 	if (!el) {
-		container.innerHTML = '<p class="hint">Kein Element ausgewählt.</p>';
+		container.innerHTML = '<p class="empty-state">Wähle ein Element in der Vorschau aus.</p>';
 		return;
 	}
 	const update = (fn, rebuild = true) => (value) => {
@@ -152,10 +156,12 @@ function refreshElementProps() {
 
 	const typeNames = { text: 'Text', qr: 'QR-Code', barcode: 'Barcode', image: 'Bild' };
 	const heading = document.createElement('p');
+	heading.className = 'element-type';
 	heading.innerHTML = `<strong>${typeNames[el.type] ?? el.type}</strong>`;
 	container.appendChild(heading);
 
 	const geometry = document.createElement('fieldset');
+	geometry.className = 'property-group';
 	geometry.appendChild(numberField('X (mm)', el.x, update((v) => (el.x = v)), { max: state.label.widthMm }));
 	geometry.appendChild(numberField('Y (mm)', el.y, update((v) => (el.y = v)), { max: state.label.heightMm }));
 	if (el.type === 'text') {
@@ -171,6 +177,7 @@ function refreshElementProps() {
 	container.appendChild(geometry);
 
 	const specific = document.createElement('fieldset');
+	specific.className = 'property-group';
 	if (el.type === 'text') {
 		specific.appendChild(textField('Inhalt', el.text, update((v) => (el.text = v), false), { textarea: true, live: true }));
 		specific.appendChild(numberField('Schriftgröße (mm)', el.fontSizeMm, update((v) => (el.fontSizeMm = v)), { min: 1, max: 20, step: 0.5 }));
@@ -204,6 +211,7 @@ function refreshElementProps() {
 		specific.appendChild(checkboxField('Beim Druck rastern (empfohlen)', el.dither !== false, update((v) => (el.dither = v))));
 		const replace = document.createElement('button');
 		replace.type = 'button';
+		replace.className = 'button button--secondary button--full';
 		replace.textContent = 'Bild ersetzen';
 		replace.addEventListener('click', () => {
 			state.pendingImageTarget = el.id;
@@ -215,6 +223,7 @@ function refreshElementProps() {
 
 	const remove = document.createElement('button');
 	remove.type = 'button';
+	remove.className = 'button button--danger button--full';
 	remove.textContent = 'Element löschen';
 	remove.addEventListener('click', () => {
 		state.label.elements = state.label.elements.filter((e) => e.id !== el.id);
@@ -368,11 +377,16 @@ function initPointerEvents() {
 
 function refreshPrinterStatus() {
 	const connected = state.transport.isConnected();
-	const status = $('printerStatus');
-	status.textContent = connected ? `Verbunden: ${state.transport.getDeviceName()}` : 'Drucker nicht verbunden';
-	status.classList.toggle('connected', connected);
+	const stateName = connected ? 'connected' : 'disconnected';
+	const statusText = connected ? `Verbunden: ${state.transport.getDeviceName()}` : 'Drucker nicht verbunden';
+	$('printerStatus').dataset.state = stateName;
+	$('printerStatus').querySelector('[data-status-text]').textContent = statusText;
+	$('printViewStatus').dataset.state = stateName;
+	$('printViewStatus').textContent = statusText;
 	$('printBtn').disabled = !connected || state.printing;
-	$('connectBtn').textContent = connected ? 'Trennen' : 'Drucker verbinden';
+	$('printBtn').querySelector('span').textContent = state.printing ? 'Druckt …' : 'Etikett drucken';
+	$('connectBtn').querySelector('[data-connect-label]').textContent = connected ? 'Trennen' : 'Drucker verbinden';
+	$('connectBtn').setAttribute('aria-label', connected ? 'Drucker trennen' : 'Drucker verbinden');
 }
 
 async function onConnectClick() {
@@ -383,7 +397,8 @@ async function onConnectClick() {
 	}
 	try {
 		setLog('Suche Drucker …');
-		await state.transport.connect({ showAllDevices: state.settings.showAllDevices });
+		const showAllDevices = state.settings.showAllDevices || isIOSPlatform();
+		await state.transport.connect({ showAllDevices });
 		setLog(`Verbunden mit ${state.transport.getDeviceName()}.`);
 	} catch (error) {
 		setLog(`Verbindung fehlgeschlagen: ${describeError(error)}`, true);
@@ -421,12 +436,24 @@ async function onPrintClick() {
 function refreshTemplateList() {
 	const list = $('templateList');
 	list.replaceChildren();
-	for (const template of storage.loadTemplates()) {
+	const templates = storage.loadTemplates();
+	if (templates.length === 0) {
+		const empty = document.createElement('li');
+		empty.className = 'empty-state';
+		empty.textContent = 'Noch keine Vorlagen gespeichert.';
+		list.appendChild(empty);
+		return;
+	}
+	for (const template of templates) {
 		const item = document.createElement('li');
 		const name = document.createElement('span');
-		name.textContent = `${template.name} (${template.label.widthMm}×${template.label.heightMm} mm)`;
+		name.textContent = template.name;
+		const meta = document.createElement('small');
+		meta.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm`;
+		name.appendChild(meta);
 		const load = document.createElement('button');
 		load.type = 'button';
+		load.className = 'button button--secondary button--small';
 		load.textContent = 'Laden';
 		load.addEventListener('click', () => {
 			state.label = JSON.parse(JSON.stringify(template.label));
@@ -435,13 +462,16 @@ function refreshTemplateList() {
 			touch();
 			refreshElementProps();
 			setLog(`Vorlage „${template.name}“ geladen.`);
+			showView('editor');
 		});
 		const remove = document.createElement('button');
 		remove.type = 'button';
+		remove.className = 'button button--danger button--small';
 		remove.textContent = 'Löschen';
 		remove.addEventListener('click', () => {
 			storage.deleteTemplate(template.name);
 			refreshTemplateList();
+			setLog(`Vorlage „${template.name}“ gelöscht.`);
 		});
 		item.append(name, load, remove);
 		list.appendChild(item);
@@ -470,6 +500,7 @@ async function importLabel(file) {
 		touch();
 		refreshElementProps();
 		setLog('Etikett importiert.');
+		showView('editor');
 	} catch (error) {
 		setLog(`Import fehlgeschlagen: ${describeError(error)}`, true);
 	}
@@ -491,7 +522,10 @@ function syncSettingsFields() {
 	$('feedEnabled').checked = state.settings.feedEnabled;
 	$('feedMm').value = state.settings.feedMm;
 	$('copies').value = state.settings.copies;
-	$('showAllDevices').checked = state.settings.showAllDevices;
+	const ios = isIOSPlatform();
+	$('showAllDevices').checked = ios || state.settings.showAllDevices;
+	$('showAllDevices').disabled = ios;
+	$('showAllDevicesHint').hidden = !ios;
 }
 
 function initFields() {
@@ -624,6 +658,10 @@ async function main() {
 	$('printBtn').addEventListener('click', onPrintClick);
 	state.transport.onDisconnect = refreshPrinterStatus;
 	window.addEventListener('resize', refreshPreview);
+	window.addEventListener('app:viewchange', (event) => {
+		if (event.detail.view === 'editor') refreshPreview();
+	});
+	initUI();
 
 	if ('serviceWorker' in navigator) {
 		navigator.serviceWorker.register('sw.js').catch(() => {
@@ -631,7 +669,7 @@ async function main() {
 		});
 	}
 	if (!BleTransport.isAvailable()) {
-		setLog('Hinweis: Dieser Browser unterstützt Web Bluetooth nicht. Etiketten lassen sich erstellen, gedruckt werden kann nur mit Chrome oder Edge am PC/Notebook/Android.', true);
+		$('printViewStatus').textContent = 'Web Bluetooth in diesem Browser nicht verfügbar';
 	}
 }
 

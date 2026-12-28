@@ -91,6 +91,15 @@ export async function sendJob(transport, segments, onProgress, sleep = defaultSl
 	}
 }
 
+export function isIOSPlatform(navigatorObject = globalThis.navigator) {
+	if (!navigatorObject) return false;
+	const platform = navigatorObject.platform ?? '';
+	const userAgent = navigatorObject.userAgent ?? '';
+	return /iPhone|iPad|iPod/.test(platform)
+		|| /iPhone|iPad|iPod/.test(userAgent)
+		|| (platform === 'MacIntel' && (navigatorObject.maxTouchPoints ?? 0) > 1);
+}
+
 export function describeError(error) {
 	if (error == null) return 'Unbekannter Fehler';
 	if (typeof error === 'string') return error;

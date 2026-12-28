@@ -1,7 +1,7 @@
 // Service Worker: vollständiger Offline-Betrieb nach dem ersten Laden.
 // Es werden ausschliesslich eigene, lokale Dateien aus dem Cache ausgeliefert.
 
-const CACHE = 'etikettendruckerei-v4';
+const CACHE = 'etikettendruckerei-v5';
 const ASSETS = [
 	'.',
 	'index.html',
@@ -13,12 +13,14 @@ const ASSETS = [
 	'js/raster.js',
 	'js/printer.js',
 	'js/storage.js',
+	'js/ui.js',
 	'js/vendor/qrcode.js',
 	'js/vendor/JsBarcode.all.min.js',
 	'manifest.webmanifest',
+	'icons/logo.png',
 	'icons/icon.svg',
-	'icons/icon-192.png',
-	'icons/icon-512.png',
+	'icons/brand-192.png',
+	'icons/brand-512.png',
 ];
 
 self.addEventListener('install', (event) => {

@@ -7,6 +7,9 @@ Browser (localStorage) auf dem eigenen Gerät.
 
 ## Funktionen
 
+- Moderne, menügesteuerte Oberfläche mit den Bereichen **Gestalten**, **Drucken**
+  und **Vorlagen**; seitliche Navigation auf dem Desktop und untere Menüleiste
+  auf Smartphones
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
 - Textrahmen passen sich live an Text und Schriftgröße an
@@ -44,10 +47,19 @@ Browser (localStorage) auf dem eigenen Gerät.
 
 ### Am iPhone/iPad
 
-Etiketten lassen sich erstellen und verwalten. **Gedruckt werden kann vom
-iPhone aus nicht**: Apple erlaubt Web Bluetooth in iOS-Browsern nicht. Der
-Druck erfolgt am Notebook/PC (Windows, macOS, Linux) oder Android. Eine
-native iOS-Hülle (Phase 2) ist eine mögliche Erweiterung.
+Safari und andere WebKit-Browser unterstützen kein Web Bluetooth. Zum
+Direktdruck wird daher ein Web-BLE-Browser wie
+**[Bluefy](https://bluefy.app/)** benötigt:
+
+1. Bluefy installieren und die App über ihre **HTTPS-Adresse** öffnen.
+2. Drucker einschalten und die **Phomemo-App vollständig schließen**.
+3. **„Drucker verbinden“** antippen. Auf iOS zeigt die App automatisch
+   **alle Bluetooth-Geräte** an; die entsprechende Option ist dabei aktiv
+   und deaktiviert, damit sie nicht versehentlich umgeschaltet wird.
+4. M200 auswählen und drucken.
+
+In Safari lassen sich Etiketten weiterhin erstellen und verwalten, aber
+nicht direkt drucken.
 
 ### Lokal testen
 
@@ -62,7 +74,7 @@ python3 -m http.server 8080
 Keine Abhängigkeiten, kein Build-Schritt – reines HTML/CSS/JavaScript.
 
 ```bash
-npm test   # Unit-Tests fuer Raster-Encoder und M200-Druckjob (Node >= 18)
+npm test   # Unit- und UI-Tests (Node >= 18)
 ```
 
 Struktur:
@@ -75,7 +87,9 @@ Struktur:
 | `js/raster.js` | Reine Raster-Funktionen (Schwellwert, Dithering, Bit-Packing) |
 | `js/printer.js` | M200-Druckjob und Web-Bluetooth-Transport |
 | `js/storage.js` | Lokaler Speicher (Vorlagen, Einstellungen) |
+| `js/ui.js` | Menünavigation und sichtbare Bereiche |
 | `js/app.js` | Oberfläche und Ablaufsteuerung |
+| `icons/logo.png`, `icons/brand-*.png` | Logo für App-Titel und Anwendungssymbole |
 | `sw.js` | Service Worker für Offline-Betrieb |
 | `tests/` | Node-Unit-Tests |
 

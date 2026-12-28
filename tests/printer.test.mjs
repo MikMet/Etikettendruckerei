@@ -10,6 +10,7 @@ import {
 	densityToHeatTime,
 	BleTransport,
 	describeError,
+	isIOSPlatform,
 } from '../js/printer.js';
 
 const sampleRaster = { data: new Uint8Array(76 * 4).fill(0xaa), widthBytes: 76, heightLines: 4 };
@@ -168,4 +169,13 @@ test('describeError: Bluetooth-Fehler ohne message bleiben lesbar', () => {
 	assert.equal(describeError({ name: 'TypeError' }), 'TypeError');
 	assert.equal(describeError(new Error('kaputt')), 'kaputt');
 	assert.equal(describeError(null), 'Unbekannter Fehler');
+});
+
+test('isIOSPlatform: erkennt iPhone, iPad und iPadOS im Desktop-Modus', () => {
+	assert.equal(isIOSPlatform({ platform: 'iPhone', userAgent: 'Bluefy', maxTouchPoints: 5 }), true);
+	assert.equal(isIOSPlatform({ platform: 'iPad', userAgent: 'Safari', maxTouchPoints: 5 }), true);
+	assert.equal(isIOSPlatform({ platform: 'MacIntel', userAgent: 'Macintosh', maxTouchPoints: 5 }), true);
+	assert.equal(isIOSPlatform({ platform: 'Linux x86_64', userAgent: 'Chrome', maxTouchPoints: 0 }), false);
+	assert.equal(isIOSPlatform({ platform: 'MacIntel', userAgent: 'Macintosh', maxTouchPoints: 0 }), false);
+	assert.equal(isIOSPlatform(null), false);
 });
