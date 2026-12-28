@@ -27,6 +27,8 @@ const state = {
 	scale: 4,
 	printing: false,
 	pendingImageTarget: null,
+	selectedTemplateName: null,
+	templateFilter: '',
 };
 
 const setLog = typeof document === 'undefined' ? () => {} : createStatusLog($('log'));
@@ -552,6 +554,7 @@ async function onPrintClick() {
 
 function loadTemplate(template) {
 	state.label = JSON.parse(JSON.stringify(template.label));
+	state.selectedTemplateName = template.name;
 	state.selectedId = null;
 	syncLabelFields();
 	touch();
@@ -560,41 +563,138 @@ function loadTemplate(template) {
 	showView('editor');
 }
 
-function refreshTemplateList() {
+function appendTemplateDetail(list, term, value) {
+	const wrapper = document.createElement('div');
+	const label = document.createElement('dt');
+	label.textContent = term;
+	const detail = document.createElement('dd');
+	detail.textContent = value;
+	wrapper.append(label, detail);
+	list.appendChild(wrapper);
+}
+
+async function refreshTemplatePreview(template, emptyMessage) {
+	const container = $('templatePreview');
+	container.replaceChildren();
+	if (!template) {
+		const empty = document.createElement('p');
+		empty.className = 'template-preview-empty';
+		empty.textContent = emptyMessage;
+		container.appendChild(empty);
+		return;
+	}
+
+	const header = document.createElement('div');
+	header.className = 'template-preview-header';
+	const heading = document.createElement('div');
+	const name = document.createElement('h3');
+	name.textContent = template.name;
+	const subtitle = document.createElement('p');
+	subtitle.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm · ${labelShapeName(template.label.shape)}`;
+	heading.append(name, subtitle);
+	header.appendChild(heading);
+
+	const canvasArea = document.createElement('div');
+	canvasArea.className = 'template-preview-canvas-area';
+	const canvas = document.createElement('canvas');
+	canvas.setAttribute('aria-label', `Vorschau der Vorlage ${template.name}`);
+	canvas.classList.toggle('is-round', template.label.shape === 'round');
+	canvasArea.appendChild(canvas);
+
+	const details = document.createElement('dl');
+	details.className = 'template-preview-details';
+	appendTemplateDetail(details, 'Abstand', `${normalizeGapMm(template.label.gapMm)} mm`);
+	appendTemplateDetail(details, 'Elemente', String(template.label.elements.length));
+	const savedAt = new Date(template.savedAt);
+	appendTemplateDetail(details, 'Gespeichert', Number.isNaN(savedAt.getTime())
+		? 'Unbekannt'
+		: savedAt.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }));
+	appendTemplateDetail(details, 'Hersteller', getLabelManufacturer(template.label.manufacturerId)?.name ?? 'Benutzerdefiniert');
+
+	const actions = document.createElement('div');
+	actions.className = 'template-preview-actions';
+	const load = document.createElement('button');
+	load.type = 'button';
+	load.className = 'button button--accent';
+	load.textContent = 'Im Editor öffnen';
+	load.addEventListener('click', () => loadTemplate(template));
+	const remove = document.createElement('button');
+	remove.type = 'button';
+	remove.className = 'button button--danger';
+	remove.textContent = 'Löschen';
+	remove.addEventListener('click', () => deleteTemplate(template));
+	actions.append(load, remove);
+	container.append(header, canvasArea, details, actions);
+
+	const areaWidth = canvasArea.clientWidth || 600;
+	const scale = Math.max(0.5, Math.min(
+		8,
+		(areaWidth - 32) / template.label.widthMm,
+		360 / template.label.heightMm,
+	));
+	await renderLabel(canvas, template.label, scale);
+}
+
+async function refreshTemplateList() {
 	const list = $('templateList');
 	list.replaceChildren();
 	const templates = storage.loadTemplates();
-	if (templates.length === 0) {
+	const filter = state.templateFilter.trim().toLocaleLowerCase('de-DE');
+	const visibleTemplates = templates.filter((template) => (
+		template.name.toLocaleLowerCase('de-DE').includes(filter)
+	));
+	$('templateCount').textContent = filter
+		? `${visibleTemplates.length} von ${templates.length}`
+		: `${templates.length} ${templates.length === 1 ? 'Vorlage' : 'Vorlagen'}`;
+	if (!visibleTemplates.some((template) => template.name === state.selectedTemplateName)) {
+		state.selectedTemplateName = visibleTemplates[0]?.name ?? null;
+	}
+
+	if (visibleTemplates.length === 0) {
 		const empty = document.createElement('li');
 		empty.className = 'empty-state';
-		empty.textContent = 'Noch keine Vorlagen gespeichert.';
+		empty.textContent = templates.length === 0
+			? 'Noch keine Vorlagen gespeichert.'
+			: 'Keine Vorlagen entsprechen der Suche.';
 		list.appendChild(empty);
+		await refreshTemplatePreview(null, templates.length === 0
+			? 'Noch keine Vorlagen vorhanden. Speichere links das aktuelle Etikett als Vorlage.'
+			: 'Ändere oder lösche den Suchbegriff, um wieder Vorlagen zu sehen.');
 		return;
 	}
-	for (const template of templates) {
+
+	for (const template of visibleTemplates) {
 		const item = document.createElement('li');
-		const name = document.createElement('span');
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'template-list-button';
+		const selected = template.name === state.selectedTemplateName;
+		button.classList.toggle('is-active', selected);
+		if (selected) button.setAttribute('aria-current', 'true');
+		else button.removeAttribute('aria-current');
+		const name = document.createElement('strong');
 		name.textContent = template.name;
 		const meta = document.createElement('small');
-		meta.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm`;
-		name.appendChild(meta);
-		const load = document.createElement('button');
-		load.type = 'button';
-		load.className = 'button button--secondary button--small';
-		load.textContent = 'Laden';
-		load.addEventListener('click', () => loadTemplate(template));
-		const remove = document.createElement('button');
-		remove.type = 'button';
-		remove.className = 'button button--danger button--small';
-		remove.textContent = 'Löschen';
-		remove.addEventListener('click', () => {
-			storage.deleteTemplate(template.name);
+		meta.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm · ${template.label.elements.length} Element(e)`;
+		button.append(name, meta);
+		button.addEventListener('click', () => {
+			state.selectedTemplateName = template.name;
 			refreshTemplateList();
-			setLog(`Vorlage „${template.name}“ gelöscht.`);
 		});
-		item.append(name, load, remove);
+		item.appendChild(button);
 		list.appendChild(item);
 	}
+	await refreshTemplatePreview(
+		visibleTemplates.find((template) => template.name === state.selectedTemplateName),
+		'Wähle eine Vorlage aus, um ihre Vorschau zu sehen.',
+	);
+}
+
+async function deleteTemplate(template) {
+	storage.deleteTemplate(template.name);
+	if (state.selectedTemplateName === template.name) state.selectedTemplateName = null;
+	await refreshTemplateList();
+	setLog(`Vorlage „${template.name}“ gelöscht.`);
 }
 
 function exportLabel() {
@@ -906,15 +1006,20 @@ function initElementButtons() {
 }
 
 function initTemplateButtons() {
-	$('saveTemplate').addEventListener('click', () => {
+	$('saveTemplate').addEventListener('click', async () => {
 		const name = $('templateName').value.trim() || state.label.name;
 		if (!name) {
 			setLog('Bitte einen Namen für die Vorlage angeben.', true);
 			return;
 		}
 		storage.saveTemplate(name, state.label);
-		refreshTemplateList();
+		state.selectedTemplateName = name;
+		await refreshTemplateList();
 		setLog(`Vorlage „${name}“ gespeichert.`);
+	});
+	$('templateSearch').addEventListener('input', () => {
+		state.templateFilter = $('templateSearch').value;
+		refreshTemplateList();
 	});
 	$('exportBtn').addEventListener('click', exportLabel);
 	$('importBtn').addEventListener('click', () => $('importInput').click());
@@ -952,6 +1057,7 @@ async function main() {
 			refreshStartTemplateList();
 			resetNewLabelForm();
 		}
+		if (event.detail.view === 'templates') refreshTemplateList();
 	});
 	initUI();
 
@@ -965,6 +1071,15 @@ async function main() {
 	}
 }
 
-export { buildPrintJobs, buildPrinterJob, initMainMenu, initPrinterOptions, initStartView, state };
+export {
+	buildPrintJobs,
+	buildPrinterJob,
+	initMainMenu,
+	initPrinterOptions,
+	initStartView,
+	initTemplateButtons,
+	refreshTemplateList,
+	state,
+};
 
 if (typeof document !== 'undefined') main();

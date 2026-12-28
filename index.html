@@ -241,8 +241,17 @@
 							</div>
 						</section>
 						<section class="card template-library">
-							<div class="card-heading"><div><h2>Gespeicherte Vorlagen</h2><p>Nur auf diesem Gerät verfügbar</p></div></div>
-							<ul id="templateList" class="template-list"></ul>
+							<div class="card-heading">
+								<div><h2>Vorlagen-Browser</h2><p>Auswählen und vor dem Öffnen in der Vorschau prüfen</p></div>
+								<span id="templateCount" class="view-badge">0 Vorlagen</span>
+							</div>
+							<div class="template-browser">
+								<div class="template-browser-sidebar">
+									<div class="field"><label for="templateSearch">Vorlagen durchsuchen</label><input id="templateSearch" type="search" placeholder="Name eingeben …" autocomplete="off"></div>
+									<ul id="templateList" class="template-list"></ul>
+								</div>
+								<div id="templatePreview" class="template-preview" aria-label="Vorlagenansicht"></div>
+							</div>
 						</section>
 					</div>
 				</section>
