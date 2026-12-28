@@ -91,14 +91,34 @@ export async function sendJob(transport, segments, onProgress, sleep = defaultSl
 	}
 }
 
+export function describeError(error) {
+	if (error == null) return 'Unbekannter Fehler';
+	if (typeof error === 'string') return error;
+
+	const name = typeof error.name === 'string' ? error.name : '';
+	const message = typeof error.message === 'string' ? error.message : '';
+	if (message) return name && name !== 'Error' ? `${name}: ${message}` : message;
+	if (typeof error.error === 'string' && error.error) return error.error;
+	if (name) return name;
+
+	try {
+		const serialized = JSON.stringify(error);
+		if (serialized && serialized !== '{}') return serialized;
+	} catch {
+		// Manche Browser-Fehlerobjekte lassen sich nicht serialisieren.
+	}
+	return String(error);
+}
+
+// Bluefy/WebBLE auf iOS akzeptiert in requestDevice keine numerischen
+// 16-Bit-UUIDs. Die vollstaendige String-Form funktioniert auch in Chrome.
 const SERVICE_UUIDS = [
-	0xff00,
-	0xffe0,
-	0xae30,
-	'49535343-fe7d-4ae5-8fa9-9fafd205e455',
 	'0000ff00-0000-1000-8000-00805f9b34fb',
+	'0000ffe0-0000-1000-8000-00805f9b34fb',
+	'0000ae30-0000-1000-8000-00805f9b34fb',
+	'49535343-fe7d-4ae5-8fa9-9fafd205e455',
 ];
-const WRITE_CHAR_UUID = 0xff02;
+const WRITE_CHAR_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
 
 export class BleTransport {
 	constructor() {
@@ -150,7 +170,8 @@ export class BleTransport {
 			}
 		}
 		if (!service) {
-			throw new Error(`Kein passender Bluetooth-Druckdienst gefunden${lastError ? `: ${lastError.message}` : ''}`);
+			const detail = lastError ? `: ${describeError(lastError)}` : '';
+			throw new Error(`Kein passender Bluetooth-Druckdienst gefunden${detail}`);
 		}
 		this.writeChar = await service.getCharacteristic(WRITE_CHAR_UUID);
 		this.useWriteWithResponse =

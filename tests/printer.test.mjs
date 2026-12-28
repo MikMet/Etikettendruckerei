@@ -8,6 +8,8 @@ import {
 	clampDensity,
 	densityToEscN,
 	densityToHeatTime,
+	BleTransport,
+	describeError,
 } from '../js/printer.js';
 
 const sampleRaster = { data: new Uint8Array(76 * 4).fill(0xaa), widthBytes: 76, heightLines: 4 };
@@ -69,4 +71,101 @@ test('sendJob: sendet alle Segmente in Reihenfolge und meldet Fortschritt', asyn
 	assert.equal(progress.at(-1), 100);
 	assert.ok(sleeps.includes(20) && sleeps.includes(300) && sleeps.includes(500));
 	assert.ok(M200.widthBytes === 76);
+});
+
+const EXPECTED_SERVICE_UUIDS = [
+	'0000ff00-0000-1000-8000-00805f9b34fb',
+	'0000ffe0-0000-1000-8000-00805f9b34fb',
+	'0000ae30-0000-1000-8000-00805f9b34fb',
+	'49535343-fe7d-4ae5-8fa9-9fafd205e455',
+];
+
+async function withMockBluetooth(requestDevice, run) {
+	const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+	Object.defineProperty(globalThis, 'navigator', {
+		configurable: true,
+		value: { bluetooth: { requestDevice } },
+	});
+	try {
+		await run();
+	} finally {
+		if (original) Object.defineProperty(globalThis, 'navigator', original);
+		else delete globalThis.navigator;
+	}
+}
+
+function createMockDevice() {
+	const writeChar = { properties: { writeWithoutResponse: true, write: true } };
+	const service = {
+		getCharacteristic: async (uuid) => {
+			assert.equal(uuid, '0000ff02-0000-1000-8000-00805f9b34fb');
+			return writeChar;
+		},
+	};
+	const server = {
+		getPrimaryService: async (uuid) => {
+			assert.equal(uuid, EXPECTED_SERVICE_UUIDS[0]);
+			return service;
+		},
+	};
+	const device = {
+		name: 'M200',
+		addEventListener: () => {},
+		gatt: {
+			connected: false,
+			connect: async () => {
+				device.gatt.connected = true;
+				return server;
+			},
+			disconnect: () => {
+				device.gatt.connected = false;
+			},
+		},
+	};
+	return device;
+}
+
+test('BleTransport: requestDevice nutzt vollstaendige UUID-Strings', async () => {
+	let request;
+	const device = createMockDevice();
+	await withMockBluetooth(async (options) => {
+		request = options;
+		return device;
+	}, async () => {
+		const transport = new BleTransport();
+		await transport.connect();
+		assert.equal(transport.isConnected(), true);
+	});
+
+	assert.deepEqual(request, {
+		filters: [{ namePrefix: 'M200' }, { namePrefix: 'M250' }, { namePrefix: 'Phomemo' }],
+		optionalServices: EXPECTED_SERVICE_UUIDS,
+	});
+});
+
+test('BleTransport: Alle Geraete verwendet ebenfalls vollstaendige UUID-Strings', async () => {
+	let request;
+	const device = createMockDevice();
+	await withMockBluetooth(async (options) => {
+		request = options;
+		return device;
+	}, async () => {
+		const transport = new BleTransport();
+		await transport.connect({ showAllDevices: true });
+		assert.equal(transport.isConnected(), true);
+	});
+
+	assert.deepEqual(request, {
+		acceptAllDevices: true,
+		optionalServices: EXPECTED_SERVICE_UUIDS,
+	});
+});
+
+test('describeError: Bluetooth-Fehler ohne message bleiben lesbar', () => {
+	const detail = 'requestDevice request payload could not be parsed';
+	assert.equal(describeError({ error: detail }), detail);
+	assert.equal(describeError('Verbindung abgelehnt'), 'Verbindung abgelehnt');
+	assert.equal(describeError({ name: 'TypeError' }), 'TypeError');
+	assert.equal(describeError(new Error('kaputt')), 'kaputt');
+	assert.equal(describeError(null), 'Unbekannter Fehler');
 });

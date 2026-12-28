@@ -1,7 +1,7 @@
 import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement } from './label.js';
 import { renderLabel, labelToRaster, fitTextElement, fitTextElements } from './render.js';
 import { elementCenter, elementCorners, handleAt, handlePositions, hitTestElement, normalizeDegrees } from './geometry.js';
-import { BleTransport, buildM200Job, sendJob, M200 } from './printer.js';
+import { BleTransport, buildM200Job, sendJob, describeError, M200 } from './printer.js';
 import * as storage from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -386,7 +386,7 @@ async function onConnectClick() {
 		await state.transport.connect({ showAllDevices: state.settings.showAllDevices });
 		setLog(`Verbunden mit ${state.transport.getDeviceName()}.`);
 	} catch (error) {
-		setLog(`Verbindung fehlgeschlagen: ${error.message}`, true);
+		setLog(`Verbindung fehlgeschlagen: ${describeError(error)}`, true);
 	}
 	refreshPrinterStatus();
 }
@@ -409,7 +409,7 @@ async function onPrintClick() {
 		}
 		setLog('Druckauftrag fertig gesendet.');
 	} catch (error) {
-		setLog(`Druck fehlgeschlagen: ${error.message}`, true);
+		setLog(`Druck fehlgeschlagen: ${describeError(error)}`, true);
 	} finally {
 		state.printing = false;
 		refreshPrinterStatus();
@@ -471,7 +471,7 @@ async function importLabel(file) {
 		refreshElementProps();
 		setLog('Etikett importiert.');
 	} catch (error) {
-		setLog(`Import fehlgeschlagen: ${error.message}`, true);
+		setLog(`Import fehlgeschlagen: ${describeError(error)}`, true);
 	}
 }
 
