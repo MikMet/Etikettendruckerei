@@ -24,8 +24,27 @@ export function uid() {
 	return `e${Date.now().toString(36)}_${counter}`;
 }
 
-export function createLabel(widthMm = 50, heightMm = 30) {
-	return { version: 1, name: 'Etikett', widthMm, heightMm, elements: [] };
+export function normalizeGapMm(value) {
+	return Math.max(0, Math.min(30, Number(value) || 0));
+}
+
+export function createLabel(widthMm = 50, heightMm = 30, {
+	manufacturerId = 'custom',
+	formatId = 'custom',
+	gapMm = 0,
+	shape = 'rectangle',
+} = {}) {
+	return {
+		version: 1,
+		name: 'Etikett',
+		widthMm,
+		heightMm,
+		manufacturerId,
+		formatId,
+		gapMm: normalizeGapMm(gapMm),
+		shape,
+		elements: [],
+	};
 }
 
 export function createElement(type, label) {

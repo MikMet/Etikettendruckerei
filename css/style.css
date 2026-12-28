@@ -357,6 +357,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 	background-size: 14px 14px;
 }
 #preview { display: block; max-width: 100%; height: auto; background: white; box-shadow: 0 8px 24px rgb(38 40 43 / 14%); touch-action: none; cursor: crosshair; }
+#preview.is-round { border-radius: 50%; }
 .label-info { margin: .8rem 0 0; color: var(--muted); font-size: .76rem; text-align: center; }
 .canvas-help { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem .85rem; margin-top: .8rem; color: var(--muted); font-size: .67rem; }
 .canvas-help span { display: inline-flex; align-items: center; gap: .35rem; }
@@ -377,6 +378,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 	background: #FCFCFB;
 	color: var(--text);
 }
+.field input[readonly] { background: #F0F1EE; color: var(--muted); cursor: default; }
 .field input:focus, .field select:focus, .field textarea:focus,
 .element-props input:focus, .element-props select:focus, .element-props textarea:focus {
 	border-color: #A79D00;

@@ -11,9 +11,12 @@ Browser (localStorage) auf dem eigenen Gerät.
   Startdialog; seitliche Navigation auf dem Desktop und untere Menüleiste auf Smartphones
 - Hamburger-Hauptmenü mit Drucker-Untermenü; das ausgewählte Modell steht dauerhaft
   in der Kopfzeile und alle Druckeinstellungen werden getrennt je Druckermodell gespeichert
-- Etikettenauswahl für **neue Etiketten mit Formatwahl** oder das Öffnen einer
-  **gespeicherten Vorlage**; der zuletzt bearbeitete Stand kann fortgesetzt werden.
-  Name, Format und Maße des aktuellen Etiketts lassen sich dort einklappbar bearbeiten
+- Etikettenauswahl mit **Hersteller und abhängiger Formatauswahl**, zunächst für gängige
+  Phomemo-Etiketten; benutzerdefinierte Maße bleiben möglich
+- Formate übernehmen Breite, Höhe und Form (Rechteck/Rund); der Abstand zwischen Etiketten
+  ist je Format editierbar und wird lokal gespeichert
+- Öffnen einer **gespeicherten Vorlage** oder Fortsetzen des letzten Stands; Name, Format,
+  Maße und Etikettenabstand des aktuellen Etiketts lassen sich einklappbar bearbeiten
 - Statusmeldungen wie „Verbunden mit …“ blenden sich nach vier Sekunden automatisch aus
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
@@ -23,12 +26,12 @@ Browser (localStorage) auf dem eigenen Gerät.
 - **Vorlagen** lokal speichern, laden und löschen; Etiketten als JSON
   exportieren/importieren
 - **Direktdruck per Bluetooth (Web Bluetooth)** auf den M200, inklusive
-  Druckdichte (1–8), Vorschub und Exemplarzahl
+  Druckdichte (1–8) und Exemplarzahl; der Etikettenabstand wird nur zwischen Exemplaren ausgegeben
 - Bilder werden beim Druck mit Floyd-Steinberg-Dithering auf 1 Bit reduziert,
   Text und Codes bleiben gestochen scharf
 - Nach dem ersten Laden **vollständig offline** nutzbar (Service Worker)
 - Druckkopfbreite 75 mm (608 Punkte, 203 DPI), Etiketten werden zentriert
-  ausgegeben; gängige Etikettenformate als Vorlagen (50×30, 40×30, 57×32 …)
+  ausgegeben; gängige Phomemo-Formate als Vorlagen, runde Etiketten werden kreisförmig begrenzt
 
 ## Nutzung
 
@@ -38,6 +41,19 @@ Browser (localStorage) auf dem eigenen Gerät.
 2. **Source:** „Deploy from a branch“, **Branch:** `main`, Ordner `/ (root)` → Save
 3. Nach ein bis zwei Minuten ist die App unter
    `https://<username>.github.io/<repository>/` erreichbar.
+
+### Etiketten auswählen
+
+1. Unter **„Neues Etikett“** zuerst den Hersteller und danach die Etikette auswählen.
+2. Breite, Höhe und Form werden aus dem Format übernommen. Bei **„Benutzerdefiniert“**
+   lassen sich eigene Maße eingeben.
+3. Den **Abstand zwischen Etiketten** an die verwendete Rolle anpassen. Die voreingestellten
+   **2 mm sind ein editierbarer Startwert und keine einheitliche Herstellerangabe**: Phomemo
+   veröffentlicht die Formate, aber keine verlässlichen Abstandswerte für alle Rollen.
+   Abweichungen werden je Format lokal gespeichert. `0 mm` ist für Endlosmaterial vorgesehen.
+
+Quellen für die Formatrecherche: [Phomemo M200/M220/M221-Etiketten](https://phomemo.com/collections/labels-for-m200-m220-m221)
+und [offizielles M200-Bundle](https://phomemo.com/products/m200-thermal-label-printer-bundle).
 
 ### Drucken
 
@@ -81,20 +97,21 @@ python3 -m http.server 8080
 Keine Abhängigkeiten, kein Build-Schritt – reines HTML/CSS/JavaScript.
 
 ```bash
-npm test   # Unit- und UI-Tests (Node >= 18)
+npm test   # Unit-, UI- und Funktionstests (Node >= 18)
 ```
 
 Struktur:
 
 | Pfad | Inhalt |
 | --- | --- |
-| `js/label.js` | Etiketten-Modell, Element-Standardwerte, Formate |
+| `js/label.js` | Etiketten-Modell, Element-Standardwerte, Formate und Abstands-Normalisierung |
+| `js/label-catalog.js` | Erweiterbarer Katalog für Etikettenhersteller und Formate |
 | `js/geometry.js` | Rotierte Trefferflächen, Auswahlrahmen und Griffpositionen |
 | `js/render.js` | Rendert Etiketten auf Canvas, misst Text und erzeugt das 1-Bit-Druckraster |
 | `js/raster.js` | Reine Raster-Funktionen (Schwellwert, Dithering, Bit-Packing) |
 | `js/printer.js` | M200-Druckjob und Web-Bluetooth-Transport |
 | `js/printers.js` | Erweiterbare Druckermodell-Registry und Modell-Standardwerte |
-| `js/storage.js` | Lokaler Speicher (Vorlagen, modellspezifische Einstellungen) |
+| `js/storage.js` | Lokaler Speicher (Vorlagen, Drucker- und Formateinstellungen) |
 | `js/ui.js` | Menünavigation und sichtbare Bereiche |
 | `js/app.js` | Oberfläche und Ablaufsteuerung |
 | `icons/logo.png`, `icons/brand-*.png` | Logo für App-Titel und Anwendungssymbole |

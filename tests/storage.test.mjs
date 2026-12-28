@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	loadLabelFormatOverrides,
 	loadPrinterSettings,
 	loadSelectedPrinterId,
+	saveLabelFormatOverrides,
 	savePrinterSettings,
 	saveSelectedPrinterId,
 } from '../js/storage.js';
@@ -84,13 +86,27 @@ test('Druckerspeicher: Einstellungen weiterer Modelle bleiben getrennt', () => {
 	}
 });
 
-test('Druckerspeicher: Bestehende Einstellungen werden für den M200 migriert', () => {
+test('Druckerspeicher: Bestehende Einstellungen werden migriert und alte Vorschubwerte entfernt', () => {
 	const legacy = { density: 3, feedEnabled: false, feedMm: 9, copies: 2, showAllDevices: true };
+	const expected = { density: 3, copies: 2, showAllDevices: true };
 	withLocalStorage({ [LEGACY_SETTINGS_KEY]: legacy }, (values) => {
-		assert.deepEqual(loadPrinterSettings(DEFAULT_PRINTER_ID), legacy);
+		assert.deepEqual(loadPrinterSettings(DEFAULT_PRINTER_ID), expected);
 		saveSelectedPrinterId(DEFAULT_PRINTER_ID);
 		const stored = JSON.parse(values.get(PRINTERS_KEY));
-		assert.deepEqual(stored.models[DEFAULT_PRINTER_ID], legacy);
+		assert.deepEqual(stored.models[DEFAULT_PRINTER_ID], expected);
+	});
+});
+
+test('Formatspeicher: Abstands-Overrides bleiben je Etikettenformat getrennt', () => {
+	withLocalStorage({}, () => {
+		saveLabelFormatOverrides('phomemo-40x30', { gapMm: 3.5 });
+		saveLabelFormatOverrides('phomemo-50x30', { gapMm: 1 });
+		assert.deepEqual(loadLabelFormatOverrides('phomemo-40x30'), { gapMm: 3.5 });
+		assert.deepEqual(loadLabelFormatOverrides('phomemo-50x30'), { gapMm: 1 });
+		assert.deepEqual(loadLabelFormatOverrides('phomemo-60x80'), {});
+		saveLabelFormatOverrides('phomemo-40x30', { gapMm: 2.5 });
+		assert.deepEqual(loadLabelFormatOverrides('phomemo-40x30'), { gapMm: 2.5 });
+		assert.throws(() => saveLabelFormatOverrides('', { gapMm: 2 }), /Format-ID fehlt/);
 	});
 });
 

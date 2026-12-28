@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLabel } from '../js/label.js';
-import { labelToRaster } from '../js/render.js';
+import { labelToRaster, renderLabel } from '../js/render.js';
 import { M200 } from '../js/printer.js';
 import { installGlobals } from './helpers/fake-dom.mjs';
+
+test('Runde Etiketten: Der Inhalt wird auf die Kreisfläche begrenzt', async () => {
+	const calls = [];
+	const context = {
+		fillRect() {},
+		save() {},
+		restore() {},
+		beginPath() { calls.push(['beginPath']); },
+		arc(...args) { calls.push(['arc', ...args]); },
+		clip() { calls.push(['clip']); },
+	};
+	const canvas = { width: 0, height: 0, getContext: () => context };
+	await renderLabel(canvas, createLabel(50, 50, { shape: 'round' }), 2);
+	assert.equal(canvas.width, 100);
+	assert.equal(canvas.height, 100);
+	assert.deepEqual(calls.find((call) => call[0] === 'arc'), ['arc', 50, 50, 50, 0, Math.PI * 2]);
+	assert.equal(calls.filter((call) => call[0] === 'clip').length, 1);
+});
 
 test('Druckraster: übernommen werden DPI und Druckkopfbreite des ausgewählten Modells', async () => {
 	let canvas;

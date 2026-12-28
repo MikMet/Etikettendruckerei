@@ -14,12 +14,12 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 const requiredIds = [
 	'addText', 'addQr', 'addBarcode', 'addImage', 'imageInput',
 	'connectBtn', 'printerStatus', 'printViewStatus', 'printBtn',
-	'density', 'densityValue', 'feedEnabled', 'feedMm', 'copies', 'showAllDevices', 'showAllDevicesHint',
-	'labelName', 'labelWidth', 'labelHeight', 'presetSelect', 'labelInfo', 'labelWidthHint',
+	'density', 'densityValue', 'copies', 'showAllDevices', 'showAllDevicesHint',
+	'labelName', 'labelWidth', 'labelHeight', 'labelGapMm', 'labelGapHint', 'presetSelect', 'labelInfo', 'labelWidthHint',
 	'preview', 'elementProps', 'log',
 	'templateName', 'saveTemplate', 'templateList', 'exportBtn', 'importBtn', 'importInput',
-	'brandHome', 'startViewTitle', 'startViewDescription', 'newLabelForm', 'newLabelName', 'newLabelPreset',
-	'newLabelWidth', 'newLabelHeight', 'startTemplateList', 'resumeLabelBtn',
+	'brandHome', 'startViewTitle', 'startViewDescription', 'newLabelForm', 'newLabelName', 'newLabelManufacturer', 'newLabelPreset',
+	'newLabelWidth', 'newLabelHeight', 'newLabelGapMm', 'newLabelGapHint', 'startTemplateList', 'resumeLabelBtn',
 	'mainMenuBtn', 'mainMenu', 'printerSubmenu', 'printerModelOptions', 'printerModelName', 'menuPrinterModelName',
 ];
 
@@ -102,6 +102,7 @@ test('UI: Logo und Module sind in App und Offline-Cache eingebunden', () => {
 	assert.match(html, /href="icons\/brand-192\.png"/);
 	assert.match(serviceWorker, /'js\/ui\.js'/);
 	assert.match(serviceWorker, /'js\/printers\.js'/);
+	assert.match(serviceWorker, /'js\/label-catalog\.js'/);
 	assert.match(serviceWorker, /'icons\/logo\.png'/);
 	assert.match(serviceWorker, /'icons\/brand-192\.png'/);
 	assert.match(serviceWorker, /'icons\/brand-512\.png'/);
@@ -187,6 +188,17 @@ test('UI: Etikettendetails liegen in der Etikettenauswahl statt im Editor', () =
 	}
 	assert.match(start, /<summary>Aktuelles Etikett bearbeiten<\/summary>/);
 	assert.match(editor, /Weiter zum Druckdialog/);
+});
+
+test('UI: Hersteller und Etikettenabstand liegen in der Auswahl statt im Druckmenü', () => {
+	const start = html.split('<section class="app-view start-view" data-view="start"')[1].split('<section class="app-view" data-view="editor"')[0];
+	const print = html.split('<section class="app-view" data-view="print"')[1].split('<section class="app-view" data-view="templates"')[0];
+	for (const id of ['newLabelManufacturer', 'newLabelPreset', 'newLabelGapMm', 'labelGapMm']) {
+		assert.match(start, new RegExp(`id="${id}"`));
+	}
+	assert.doesNotMatch(print, /id="feedMm"|id="feedEnabled"|Vorschub nach dem Druck/);
+	assert.match(print, /id="copies"/);
+	assert.match(print, /Abstand zwischen den Exemplaren wird in der Etikettenauswahl festgelegt/);
 });
 
 test('UI: Hamburger-Hauptmenü enthält Druckerauswahl und permanente Modellanzeige', () => {

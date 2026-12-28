@@ -1,4 +1,13 @@
-import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement } from './label.js';
+import { LABEL_PRESETS, BARCODE_FORMATS, createLabel, createElement, clampElement, normalizeGapMm } from './label.js';
+import {
+	CUSTOM_LABEL_MANUFACTURER_ID,
+	DEFAULT_LABEL_FORMAT_ID,
+	DEFAULT_LABEL_MANUFACTURER_ID,
+	LABEL_MANUFACTURERS,
+	findLabelFormat,
+	getLabelManufacturer,
+	labelShapeName,
+} from './label-catalog.js';
 import { renderLabel, labelToRaster, fitTextElement, fitTextElements } from './render.js';
 import { elementCenter, elementCorners, handleAt, handlePositions, hitTestElement, normalizeDegrees } from './geometry.js';
 import { BleTransport, buildM200Job, sendJob, describeError, isIOSPlatform } from './printer.js';
@@ -38,7 +47,7 @@ function touch() {
 function refreshLabelInfo() {
 	const { widthMm, heightMm, elements } = state.label;
 	const model = getPrinterModel(state.selectedPrinterId);
-	$('labelInfo').textContent = `${widthMm} × ${heightMm} mm · ${elements.length} Element(e) · ${model.name}: max. ${model.maxWidthMm} mm breit`;
+	$('labelInfo').textContent = `${widthMm} × ${heightMm} mm · ${labelShapeName(state.label.shape)} · Abstand ${normalizeGapMm(state.label.gapMm)} mm · ${elements.length} Element(e) · ${model.name}: max. ${model.maxWidthMm} mm breit`;
 }
 
 function drawSelection(canvas, element) {
@@ -77,6 +86,7 @@ function drawSelection(canvas, element) {
 async function refreshPreview() {
 	const areaWidth = document.querySelector('.canvas-area').clientWidth || 600;
 	state.scale = Math.max(2, Math.min(8, (areaWidth - 32) / state.label.widthMm));
+	$('preview').classList.toggle('is-round', state.label.shape === 'round');
 	await renderLabel($('preview'), state.label, state.scale);
 	const el = selectedElement();
 	if (el) drawSelection($('preview'), el);
@@ -378,6 +388,8 @@ function initPointerEvents() {
 function constrainLabelToPrinter(model) {
 	if (state.label.widthMm <= model.maxWidthMm) return;
 	state.label.widthMm = model.maxWidthMm;
+	state.label.manufacturerId = CUSTOM_LABEL_MANUFACTURER_ID;
+	state.label.formatId = CUSTOM_LABEL_MANUFACTURER_ID;
 	syncLabelFields();
 	touch();
 }
@@ -498,22 +510,34 @@ function buildPrinterJob(model, raster, options) {
 	throw new Error(`Druckprotokoll für ${model.name} ist nicht implementiert`);
 }
 
+function buildPrintJobs(model, raster, { density, gapMm, copies }) {
+	const count = Math.max(1, Math.min(20, Math.trunc(Number(copies) || 1)));
+	const feedDots = Math.round(normalizeGapMm(gapMm) * model.dotsPerMm);
+	const regularJob = buildPrinterJob(model, raster, { density });
+	const gapJob = feedDots > 0
+		? buildPrinterJob(model, raster, { density, feedDots })
+		: regularJob;
+	return Array.from({ length: count }, (_, index) => index < count - 1 ? gapJob : regularJob);
+}
+
 async function onPrintClick() {
 	if (state.printing || !state.transport.isConnected()) return;
 	state.printing = true;
 	refreshPrinterStatus();
 	try {
 		const model = getPrinterModel(state.selectedPrinterId);
-		const copies = Math.max(1, Math.min(20, state.settings.copies));
-		const feedDots = state.settings.feedEnabled ? state.settings.feedMm * model.dotsPerMm : 0;
 		setLog('Erzeuge Druckdaten …');
 		const raster = await labelToRaster(state.label, model);
-		const job = buildPrinterJob(model, raster, { density: state.settings.density, feedDots });
-		for (let copy = 1; copy <= copies; copy++) {
-			await sendJob(state.transport, job, (percent) => {
-				setLog(`Drucke Exemplar ${copy}/${copies} … ${percent} %`);
+		const jobs = buildPrintJobs(model, raster, {
+			density: state.settings.density,
+			gapMm: state.label.gapMm,
+			copies: state.settings.copies,
+		});
+		for (let copy = 1; copy <= jobs.length; copy++) {
+			await sendJob(state.transport, jobs[copy - 1], (percent) => {
+				setLog(`Drucke Exemplar ${copy}/${jobs.length} … ${percent} %`);
 			});
-			if (copy < copies) await new Promise((resolve) => setTimeout(resolve, 600));
+			if (copy < jobs.length) await new Promise((resolve) => setTimeout(resolve, 600));
 		}
 		setLog('Druckauftrag fertig gesendet.');
 	} catch (error) {
@@ -632,42 +656,105 @@ function refreshStartTemplateList() {
 	}
 }
 
+function configuredLabelFormat(formatId) {
+	const format = findLabelFormat(formatId);
+	return format ? { ...format, ...storage.loadLabelFormatOverrides(formatId) } : null;
+}
+
+function applyNewLabelFormat() {
+	const format = configuredLabelFormat($('newLabelPreset').value);
+	$('newLabelWidth').readOnly = Boolean(format);
+	$('newLabelHeight').readOnly = Boolean(format);
+	if (format) {
+		$('newLabelWidth').value = format.widthMm;
+		$('newLabelHeight').value = format.heightMm;
+		$('newLabelGapMm').value = normalizeGapMm(format.gapMm);
+		$('newLabelGapHint').textContent = `Gespeicherter Wert: ${normalizeGapMm(format.gapMm)} mm. Editierbarer Startwert, keine einheitliche Herstellerangabe – bitte an deine Rolle anpassen.`;
+	} else {
+		$('newLabelGapHint').textContent = 'Abstand zwischen zwei Etiketten. 0 mm für Endlosmaterial.';
+	}
+}
+
+function populateNewLabelFormats(preferredFormatId) {
+	const manufacturerId = $('newLabelManufacturer').value;
+	const manufacturer = getLabelManufacturer(manufacturerId);
+	const select = $('newLabelPreset');
+	select.replaceChildren();
+	if (manufacturer) {
+		for (const format of manufacturer.formats) {
+			const option = document.createElement('option');
+			option.value = format.id;
+			option.textContent = `${format.widthMm} × ${format.heightMm} mm · ${labelShapeName(format.shape)}`;
+			select.appendChild(option);
+		}
+		select.value = manufacturer.formats.some((format) => format.id === preferredFormatId)
+			? preferredFormatId
+			: manufacturer.formats[0].id;
+	} else {
+		const option = document.createElement('option');
+		option.value = CUSTOM_LABEL_MANUFACTURER_ID;
+		option.textContent = 'Benutzerdefiniertes Format';
+		select.appendChild(option);
+		select.value = CUSTOM_LABEL_MANUFACTURER_ID;
+		$('newLabelWidth').value = 50;
+		$('newLabelHeight').value = 30;
+		$('newLabelGapMm').value = 0;
+	}
+	applyNewLabelFormat();
+}
+
+function saveNewLabelGapOverride() {
+	const gapMm = normalizeGapMm($('newLabelGapMm').value);
+	$('newLabelGapMm').value = gapMm;
+	const format = findLabelFormat($('newLabelPreset').value);
+	if (format) storage.saveLabelFormatOverrides(format.id, { gapMm });
+	return gapMm;
+}
+
 function resetNewLabelForm() {
 	$('newLabelName').value = 'Etikett';
-	$('newLabelPreset').value = '50x30';
-	$('newLabelWidth').value = 50;
-	$('newLabelHeight').value = 30;
+	$('newLabelManufacturer').value = DEFAULT_LABEL_MANUFACTURER_ID;
+	populateNewLabelFormats(DEFAULT_LABEL_FORMAT_ID);
 }
 
 function initStartView() {
-	for (const preset of LABEL_PRESETS) {
+	const manufacturerSelect = $('newLabelManufacturer');
+	manufacturerSelect.replaceChildren();
+	for (const manufacturer of [...LABEL_MANUFACTURERS, { id: CUSTOM_LABEL_MANUFACTURER_ID, name: 'Benutzerdefiniert' }]) {
 		const option = document.createElement('option');
-		option.value = preset.id;
-		option.textContent = preset.name;
-		$('newLabelPreset').appendChild(option);
+		option.value = manufacturer.id;
+		option.textContent = manufacturer.name;
+		manufacturerSelect.appendChild(option);
 	}
-	$('newLabelPreset').addEventListener('change', () => {
-		const preset = LABEL_PRESETS.find((item) => item.id === $('newLabelPreset').value);
-		if (preset?.widthMm) {
-			$('newLabelWidth').value = preset.widthMm;
-			$('newLabelHeight').value = preset.heightMm;
-		}
+	manufacturerSelect.addEventListener('change', () => {
+		const manufacturer = getLabelManufacturer(manufacturerSelect.value);
+		const preferredFormat = manufacturer?.id === DEFAULT_LABEL_MANUFACTURER_ID
+			? DEFAULT_LABEL_FORMAT_ID
+			: manufacturer?.formats[0]?.id ?? CUSTOM_LABEL_MANUFACTURER_ID;
+		populateNewLabelFormats(preferredFormat);
 	});
-	const syncCustomPreset = () => {
-		const width = Number($('newLabelWidth').value);
-		const height = Number($('newLabelHeight').value);
-		const preset = LABEL_PRESETS.find((item) => item.widthMm === width && item.heightMm === height);
-		$('newLabelPreset').value = preset?.id ?? 'custom';
-	};
-	$('newLabelWidth').addEventListener('input', syncCustomPreset);
-	$('newLabelHeight').addEventListener('input', syncCustomPreset);
+	$('newLabelPreset').addEventListener('change', applyNewLabelFormat);
+	$('newLabelGapMm').addEventListener('change', () => {
+		saveNewLabelGapOverride();
+		applyNewLabelFormat();
+	});
 
 	$('newLabelForm').addEventListener('submit', (event) => {
 		event.preventDefault();
 		const model = getPrinterModel(state.selectedPrinterId);
+		const selectedFormat = findLabelFormat($('newLabelPreset').value);
 		const width = Math.max(10, Math.min(model.maxWidthMm, Number($('newLabelWidth').value) || 50));
 		const height = Math.max(5, Math.min(1000, Number($('newLabelHeight').value) || 30));
-		state.label = createLabel(width, height);
+		const format = selectedFormat?.widthMm === width && selectedFormat.heightMm === height
+			? selectedFormat
+			: null;
+		const gapMm = saveNewLabelGapOverride();
+		state.label = createLabel(width, height, {
+			manufacturerId: format?.manufacturerId ?? CUSTOM_LABEL_MANUFACTURER_ID,
+			formatId: format?.id ?? CUSTOM_LABEL_MANUFACTURER_ID,
+			gapMm,
+			shape: format?.shape ?? 'rectangle',
+		});
 		state.label.name = $('newLabelName').value.trim() || 'Etikett';
 		state.selectedId = null;
 		syncLabelFields();
@@ -678,6 +765,7 @@ function initStartView() {
 	});
 	$('resumeLabelBtn').addEventListener('click', () => showView('editor'));
 	$('brandHome').addEventListener('click', () => showView('start'));
+	resetNewLabelForm();
 }
 
 // ---------- Etiketten-Felder & Einstellungen ----------
@@ -686,6 +774,10 @@ function syncLabelFields() {
 	$('labelName').value = state.label.name;
 	$('labelWidth').value = state.label.widthMm;
 	$('labelHeight').value = state.label.heightMm;
+	$('labelGapMm').value = normalizeGapMm(state.label.gapMm);
+	$('labelGapHint').textContent = findLabelFormat(state.label.formatId)
+		? 'Gespeicherter Formatwert, editierbar und keine einheitliche Herstellerangabe – bitte an deine Rolle anpassen.'
+		: 'Wird zwischen den Exemplaren übertragen. 0 mm für Endlosmaterial.';
 	const preset = LABEL_PRESETS.find((p) => p.widthMm === state.label.widthMm && p.heightMm === state.label.heightMm);
 	$('presetSelect').value = preset?.id ?? 'custom';
 }
@@ -698,8 +790,6 @@ function syncSettingsFields() {
 	document.querySelector('.range-labels span:last-child').textContent = `${model.maxDensity} · dunkler`;
 	$('density').value = state.settings.density;
 	$('densityValue').textContent = state.settings.density;
-	$('feedEnabled').checked = state.settings.feedEnabled;
-	$('feedMm').value = state.settings.feedMm;
 	$('copies').value = state.settings.copies;
 	const ios = isIOSPlatform();
 	$('showAllDevices').checked = ios || state.settings.showAllDevices;
@@ -720,6 +810,8 @@ function initFields() {
 			const model = getPrinterModel(state.selectedPrinterId);
 			state.label.widthMm = Math.min(preset.widthMm, model.maxWidthMm);
 			state.label.heightMm = preset.heightMm;
+			state.label.manufacturerId = CUSTOM_LABEL_MANUFACTURER_ID;
+			state.label.formatId = CUSTOM_LABEL_MANUFACTURER_ID;
 			syncLabelFields();
 			touch();
 		}
@@ -731,11 +823,23 @@ function initFields() {
 	$('labelWidth').addEventListener('change', () => {
 		const model = getPrinterModel(state.selectedPrinterId);
 		state.label.widthMm = Math.max(10, Math.min(model.maxWidthMm, Number($('labelWidth').value) || 50));
+		state.label.manufacturerId = CUSTOM_LABEL_MANUFACTURER_ID;
+		state.label.formatId = CUSTOM_LABEL_MANUFACTURER_ID;
 		syncLabelFields();
 		touch();
 	});
 	$('labelHeight').addEventListener('change', () => {
 		state.label.heightMm = Math.max(5, Math.min(1000, Number($('labelHeight').value) || 30));
+		state.label.manufacturerId = CUSTOM_LABEL_MANUFACTURER_ID;
+		state.label.formatId = CUSTOM_LABEL_MANUFACTURER_ID;
+		syncLabelFields();
+		touch();
+	});
+	$('labelGapMm').addEventListener('change', () => {
+		const gapMm = normalizeGapMm($('labelGapMm').value);
+		state.label.gapMm = gapMm;
+		const format = findLabelFormat(state.label.formatId);
+		if (format) storage.saveLabelFormatOverrides(format.id, { gapMm });
 		syncLabelFields();
 		touch();
 	});
@@ -746,8 +850,6 @@ function initFields() {
 		storage.savePrinterSettings(state.selectedPrinterId, state.settings);
 	});
 	for (const [id, key, transform] of [
-		['feedEnabled', 'feedEnabled', (v) => v],
-		['feedMm', 'feedMm', Number],
 		['copies', 'copies', Number],
 		['showAllDevices', 'showAllDevices', (v) => v],
 	]) {
@@ -863,6 +965,6 @@ async function main() {
 	}
 }
 
-export { buildPrinterJob, initMainMenu, initPrinterOptions, initStartView, state };
+export { buildPrintJobs, buildPrinterJob, initMainMenu, initPrinterOptions, initStartView, state };
 
 if (typeof document !== 'undefined') main();
