@@ -23,8 +23,8 @@ Browser (localStorage) auf dem eigenen Gerät.
 - Textrahmen passen sich live an Text und Schriftgröße an
 - Elemente per Maus oder Touch verschieben, an Eck-Griffen skalieren und am runden Griff drehen
 - Texte durch kurzes Antippen bearbeiten; Position, Größe und Drehung sind auch numerisch einstellbar
-- **Vorlagen** lokal speichern, laden und löschen; Etiketten als JSON
-  exportieren/importieren
+- **Vorlagen-Browser** mit Suche, Auswahlliste und gerenderter Etikettenvorschau;
+  Vorlagen lokal speichern, im Editor öffnen und löschen sowie als JSON exportieren/importieren
 - **Direktdruck per Bluetooth (Web Bluetooth)** auf den M200, inklusive
   Druckdichte (1–8) und Exemplarzahl; der Etikettenabstand wird nur zwischen Exemplaren ausgegeben
 - Bilder werden beim Druck mit Floyd-Steinberg-Dithering auf 1 Bit reduziert,
@@ -41,6 +41,12 @@ Browser (localStorage) auf dem eigenen Gerät.
 2. **Source:** „Deploy from a branch“, **Branch:** `main`, Ordner `/ (root)` → Save
 3. Nach ein bis zwei Minuten ist die App unter
    `https://<username>.github.io/<repository>/` erreichbar.
+
+### Vorlagen-Browser
+
+- Im Bereich **„Vorlagen“** links das aktuelle Etikett speichern oder rechts eine vorhandene Vorlage auswählen.
+- Die Vorschau wird aus den gespeicherten Etikettendaten gerendert und zeigt Format, Abstand, Elementzahl und Speicherzeitpunkt.
+- Über die Suche lassen sich Vorlagen nach Namen filtern. Die Aktionen unter der Vorschau öffnen die ausgewählte Vorlage im Editor oder löschen sie.
 
 ### Etiketten auswählen
 
