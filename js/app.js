@@ -3,7 +3,7 @@ import { renderLabel, labelToRaster, fitTextElement, fitTextElements } from './r
 import { elementCenter, elementCorners, handleAt, handlePositions, hitTestElement, normalizeDegrees } from './geometry.js';
 import { BleTransport, buildM200Job, sendJob, describeError, isIOSPlatform, M200 } from './printer.js';
 import * as storage from './storage.js';
-import { initUI, showView } from './ui.js';
+import { createStatusLog, initUI, showView } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,11 +17,7 @@ const state = {
 	pendingImageTarget: null,
 };
 
-function setLog(message, isError = false) {
-	const log = $('log');
-	log.textContent = message;
-	log.classList.toggle('error', isError);
-}
+const setLog = createStatusLog($('log'));
 
 function selectedElement() {
 	return state.label.elements.find((el) => el.id === state.selectedId) ?? null;
@@ -433,6 +429,17 @@ async function onPrintClick() {
 
 // ---------- Vorlagen & Import/Export ----------
 
+function loadTemplate(template) {
+	state.label = JSON.parse(JSON.stringify(template.label));
+	state.selectedId = null;
+	syncLabelFields();
+	touch();
+	refreshElementProps();
+	setLog(`Vorlage „${template.name}“ geladen.`);
+	showView('editor');
+	closeStartDialog();
+}
+
 function refreshTemplateList() {
 	const list = $('templateList');
 	list.replaceChildren();
@@ -455,15 +462,7 @@ function refreshTemplateList() {
 		load.type = 'button';
 		load.className = 'button button--secondary button--small';
 		load.textContent = 'Laden';
-		load.addEventListener('click', () => {
-			state.label = JSON.parse(JSON.stringify(template.label));
-			state.selectedId = null;
-			syncLabelFields();
-			touch();
-			refreshElementProps();
-			setLog(`Vorlage „${template.name}“ geladen.`);
-			showView('editor');
-		});
+		load.addEventListener('click', () => loadTemplate(template));
 		const remove = document.createElement('button');
 		remove.type = 'button';
 		remove.className = 'button button--danger button--small';
@@ -504,6 +503,113 @@ async function importLabel(file) {
 	} catch (error) {
 		setLog(`Import fehlgeschlagen: ${describeError(error)}`, true);
 	}
+}
+
+// ---------- Startdialog ----------
+
+function refreshStartTemplateList() {
+	const list = $('startTemplateList');
+	list.replaceChildren();
+	const templates = storage.loadTemplates();
+	if (templates.length === 0) {
+		const empty = document.createElement('p');
+		empty.className = 'start-template-empty';
+		empty.textContent = 'Noch keine Vorlagen vorhanden. Links kannst du ein neues Etikett erstellen.';
+		list.appendChild(empty);
+		return;
+	}
+	for (const template of templates) {
+		const item = document.createElement('div');
+		item.className = 'start-template-item';
+		const name = document.createElement('span');
+		name.textContent = template.name;
+		const meta = document.createElement('small');
+		meta.textContent = `${template.label.widthMm} × ${template.label.heightMm} mm`;
+		name.appendChild(meta);
+		const open = document.createElement('button');
+		open.type = 'button';
+		open.className = 'button button--secondary button--small';
+		open.textContent = 'Öffnen';
+		open.addEventListener('click', () => loadTemplate(template));
+		item.append(name, open);
+		list.appendChild(item);
+	}
+}
+
+function resetNewLabelForm() {
+	$('newLabelName').value = 'Etikett';
+	$('newLabelPreset').value = '50x30';
+	$('newLabelWidth').value = 50;
+	$('newLabelHeight').value = 30;
+}
+
+function openStartDialog() {
+	refreshStartTemplateList();
+	resetNewLabelForm();
+	$('resumeLabelBtn').hidden = !storage.loadCurrent();
+	const dialog = $('startDialog');
+	if (dialog.open) return;
+	document.body.classList.add('dialog-open');
+	if (typeof dialog.showModal === 'function') dialog.showModal();
+	else dialog.setAttribute('open', '');
+}
+
+function closeStartDialog() {
+	const dialog = $('startDialog');
+	if (dialog.open && typeof dialog.close === 'function') dialog.close();
+	else dialog.removeAttribute('open');
+	document.body.classList.remove('dialog-open');
+}
+
+function initStartDialog() {
+	for (const preset of LABEL_PRESETS) {
+		const option = document.createElement('option');
+		option.value = preset.id;
+		option.textContent = preset.name;
+		$('newLabelPreset').appendChild(option);
+	}
+	$('newLabelPreset').addEventListener('change', () => {
+		const preset = LABEL_PRESETS.find((item) => item.id === $('newLabelPreset').value);
+		if (preset?.widthMm) {
+			$('newLabelWidth').value = preset.widthMm;
+			$('newLabelHeight').value = preset.heightMm;
+		}
+	});
+	const syncCustomPreset = () => {
+		const width = Number($('newLabelWidth').value);
+		const height = Number($('newLabelHeight').value);
+		const preset = LABEL_PRESETS.find((item) => item.widthMm === width && item.heightMm === height);
+		$('newLabelPreset').value = preset?.id ?? 'custom';
+	};
+	$('newLabelWidth').addEventListener('input', syncCustomPreset);
+	$('newLabelHeight').addEventListener('input', syncCustomPreset);
+
+	$('newLabelForm').addEventListener('submit', (event) => {
+		event.preventDefault();
+		const width = Math.max(10, Math.min(75, Number($('newLabelWidth').value) || 50));
+		const height = Math.max(5, Math.min(1000, Number($('newLabelHeight').value) || 30));
+		state.label = createLabel(width, height);
+		state.label.name = $('newLabelName').value.trim() || 'Etikett';
+		state.selectedId = null;
+		syncLabelFields();
+		touch();
+		refreshElementProps();
+		closeStartDialog();
+		showView('editor');
+		setLog(`Etikett „${state.label.name}“ erstellt.`);
+	});
+	$('resumeLabelBtn').addEventListener('click', () => {
+		closeStartDialog();
+		showView('editor');
+	});
+	$('brandHome').addEventListener('click', openStartDialog);
+	$('startDialog').addEventListener('close', () => document.body.classList.remove('dialog-open'));
+	$('startDialog').addEventListener('cancel', (event) => {
+		if (!storage.loadCurrent()) event.preventDefault();
+	});
+
+	const initialView = window.location.hash.slice(1);
+	if (initialView !== 'print' && initialView !== 'templates') openStartDialog();
 }
 
 // ---------- Etiketten-Felder & Einstellungen ----------
@@ -652,6 +758,7 @@ async function main() {
 	refreshTemplateList();
 	refreshElementProps();
 	refreshPrinterStatus();
+	initStartDialog();
 	await touch();
 
 	$('connectBtn').addEventListener('click', onConnectClick);

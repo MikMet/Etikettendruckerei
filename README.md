@@ -10,6 +10,9 @@ Browser (localStorage) auf dem eigenen Gerät.
 - Moderne, menügesteuerte Oberfläche mit den Bereichen **Gestalten**, **Drucken**
   und **Vorlagen**; seitliche Navigation auf dem Desktop und untere Menüleiste
   auf Smartphones
+- Startdialog für **neue Etiketten mit Formatwahl** oder das Öffnen einer
+  **gespeicherten Vorlage**; der zuletzt bearbeitete Stand kann fortgesetzt werden
+- Statusmeldungen wie „Verbunden mit …“ blenden sich nach vier Sekunden automatisch aus
 - Etiketten frei gestalten: **Text**, **QR-Codes**, **Barcodes** (Code 128,
   EAN-13/EAN-8, UPC-A, Code 39, ITF-14) und **Bilder/Logos**
 - Textrahmen passen sich live an Text und Schriftgröße an

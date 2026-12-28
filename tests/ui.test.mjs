@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isViewId } from '../js/ui.js';
+import { createStatusLog, isViewId } from '../js/ui.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const serviceWorker = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
@@ -15,6 +15,8 @@ const requiredIds = [
 	'labelName', 'labelWidth', 'labelHeight', 'presetSelect', 'labelInfo',
 	'preview', 'elementProps', 'log',
 	'templateName', 'saveTemplate', 'templateList', 'exportBtn', 'importBtn', 'importInput',
+	'brandHome', 'startDialog', 'newLabelForm', 'newLabelName', 'newLabelPreset',
+	'newLabelWidth', 'newLabelHeight', 'startTemplateList', 'resumeLabelBtn',
 ];
 
 test('UI: Alle IDs sind eindeutig und alle benötigten Bedienelemente vorhanden', () => {
@@ -49,4 +51,50 @@ test('UI: Logo und neue Module sind in App und Offline-Cache eingebunden', () =>
 		'icons/brand-192.png',
 		'icons/brand-512.png',
 	]);
+});
+
+function createFakeLog() {
+	const classes = new Set();
+	return {
+		textContent: '',
+		classList: {
+			toggle: (name, force) => force ? classes.add(name) : classes.delete(name),
+			remove: (name) => classes.delete(name),
+			contains: (name) => classes.has(name),
+		},
+	};
+}
+
+test('Statuslog: Normale Meldungen blenden nach vier Sekunden aus', () => {
+	const element = createFakeLog();
+	const timers = [];
+	const cancelled = [];
+	const show = createStatusLog(element, {
+		displayMs: 4000,
+		schedule: (callback, ms) => {
+			timers.push({ callback, ms });
+			return timers.length;
+		},
+		cancel: (timer) => cancelled.push(timer),
+	});
+	show('Verbunden mit M200');
+	show('Druckauftrag fertig');
+	assert.deepEqual(cancelled, [1]);
+	assert.equal(timers[1].ms, 4000);
+	assert.equal(element.textContent, 'Druckauftrag fertig');
+	timers[1].callback();
+	assert.equal(element.textContent, '');
+});
+
+test('Statuslog: Fehlermeldungen bleiben sichtbar', () => {
+	const element = createFakeLog();
+	const timers = [];
+	const show = createStatusLog(element, {
+		schedule: (callback, ms) => timers.push({ callback, ms }),
+		cancel: () => {},
+	});
+	show('Verbindung fehlgeschlagen', true);
+	assert.equal(timers.length, 0);
+	assert.equal(element.textContent, 'Verbindung fehlgeschlagen');
+	assert.equal(element.classList.contains('error'), true);
 });

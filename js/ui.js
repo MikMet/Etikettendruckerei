@@ -7,6 +7,29 @@ const VIEW_TITLES = {
 
 let currentView = null;
 
+export function createStatusLog(element, options = {}) {
+	const displayMs = options.displayMs ?? 4000;
+	const schedule = options.schedule ?? ((callback, ms) => globalThis.setTimeout(callback, ms));
+	const cancel = options.cancel ?? ((timer) => globalThis.clearTimeout(timer));
+	let timer = null;
+
+	return (message, isError = false) => {
+		if (timer !== null) {
+			cancel(timer);
+			timer = null;
+		}
+		element.textContent = message;
+		element.classList.toggle('error', isError);
+		if (!isError) {
+			timer = schedule(() => {
+				element.textContent = '';
+				element.classList.remove('error');
+				timer = null;
+			}, displayMs);
+		}
+	};
+}
+
 export function isViewId(value) {
 	return VIEW_IDS.has(value);
 }

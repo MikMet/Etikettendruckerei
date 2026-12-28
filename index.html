@@ -32,7 +32,7 @@
 
 	<div class="app-shell">
 		<header class="app-header">
-			<button class="brand" type="button" data-view-target="editor" aria-label="Zum Bereich Gestalten">
+			<button id="brandHome" class="brand" type="button" aria-label="Startdialog öffnen">
 				<span class="brand-mark"><img src="icons/logo.png" alt="" width="512" height="366"></span>
 				<span class="brand-copy">
 					<strong>Etikettendruckerei</strong>
@@ -186,6 +186,38 @@
 			<button class="bottom-nav-item" type="button" data-view-target="templates"><svg class="icon" aria-hidden="true"><use href="#i-templates"/></svg><span>Vorlagen</span></button>
 		</nav>
 	</div>
+
+	<dialog id="startDialog" class="start-dialog" aria-labelledby="startDialogTitle" aria-describedby="startDialogDescription">
+		<div class="start-dialog-inner">
+			<header class="start-dialog-header">
+				<img src="icons/logo.png" alt="" width="512" height="366">
+				<div>
+					<p class="eyebrow">Willkommen</p>
+					<h2 id="startDialogTitle">Was möchtest du tun?</h2>
+					<p id="startDialogDescription">Wähle ein neues Format oder öffne eine gespeicherte Vorlage.</p>
+				</div>
+			</header>
+			<div class="start-dialog-grid">
+				<section class="start-option" aria-labelledby="newLabelTitle">
+					<h3 id="newLabelTitle">Neues Etikett</h3>
+					<form id="newLabelForm">
+						<div class="field"><label for="newLabelName">Name</label><input id="newLabelName" type="text" value="Etikett" autocomplete="off" required></div>
+						<div class="field"><label for="newLabelPreset">Format</label><select id="newLabelPreset"></select></div>
+						<div class="field-row">
+							<div class="field"><label for="newLabelWidth">Breite (mm)</label><input id="newLabelWidth" type="number" min="10" max="75" step="1" value="50" required></div>
+							<div class="field"><label for="newLabelHeight">Höhe (mm)</label><input id="newLabelHeight" type="number" min="5" max="1000" step="1" value="30" required></div>
+						</div>
+						<button class="button button--accent button--full" type="submit">Etikett erstellen</button>
+					</form>
+				</section>
+				<section class="start-option" aria-labelledby="openTemplateTitle">
+					<h3 id="openTemplateTitle">Vorlage öffnen</h3>
+					<div id="startTemplateList" class="start-template-list"></div>
+				</section>
+			</div>
+			<button id="resumeLabelBtn" class="button button--secondary button--full start-resume" type="button" hidden>Zuletzt bearbeitetes Etikett fortsetzen</button>
+		</div>
+	</dialog>
 
 	<script src="js/vendor/qrcode.js"></script>
 	<script src="js/vendor/JsBarcode.all.min.js"></script>
